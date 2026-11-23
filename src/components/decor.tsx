@@ -48,7 +48,7 @@ export const CheckerStrip = ({ className = '', style }: DecorProps) => (
     className={className}
     aria-hidden="true"
     style={{
-      backgroundImage: 'repeating-conic-gradient(#243F83 0% 25%, transparent 0% 50%)',
+      backgroundImage: 'repeating-conic-gradient(var(--pattern-a) 0% 25%, transparent 0% 50%)',
       backgroundSize: '12px 12px',
       ...style,
     }}
@@ -68,7 +68,7 @@ export const CornerTicks = ({ className = '', style }: DecorProps) => (
         key={pos}
         aria-hidden="true"
         className={`pointer-events-none absolute ${pos} w-2.5 h-2.5 ${className}`}
-        style={{ borderColor: '#243F83', opacity: .3, ...style }}
+        style={{ borderColor: 'var(--primary)', opacity: .3, ...style }}
       />
     ))}
   </>
@@ -115,11 +115,11 @@ interface SectionTitleProps {
 }
 
 /** Shared section heading: ornamented kicker, title, optional badge. */
-export const SectionTitle = ({ kicker, title, badge, badgeColor = '#243F83', badgeBg = '#E8EEDB', aside }: SectionTitleProps) => (
+export const SectionTitle = ({ kicker, title, badge, badgeColor = 'var(--primary)', badgeBg = 'var(--secondaryContainer)', aside }: SectionTitleProps) => (
   <div className="flex items-end justify-between mb-2 px-0.5 gap-3">
     <div className="min-w-0">
       <p className="coastal-kicker mb-0.5 flex items-center gap-1.5">
-        <Ornament className="w-2 h-2 shrink-0" style={{ color: '#A9C448' }} />
+        <Ornament className="w-2 h-2 shrink-0" style={{ color: 'var(--citrus)' }} />
         {kicker}
       </p>
       <h2 className="text-lg sm:text-xl font-semibold leading-tight">{title}</h2>

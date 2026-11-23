@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
-import { X, Eye, EyeOff, RefreshCw, User, LogOut, Download } from 'lucide-react';
+import { X, Eye, EyeOff, RefreshCw, User, LogOut, Download, Moon, Sun } from 'lucide-react';
 import { AnimatedModal } from './AnimatedModal';
 import { check } from '@tauri-apps/plugin-updater';
 import { Settings, type AiProvider } from '../types';
 import { AI_PROVIDERS, GEMINI_MODELS, GROQ_MODELS, normalizeAiSettings } from '../lib/ai';
 import { isAndroid } from '../lib/platform';
+import type { ThemeMode } from '../lib/theme';
 import { supabase } from '../lib/supabaseClient';
 import type { User as UserType } from '@supabase/supabase-js';
 import { Ornament, CitrusIcon } from './decor';
@@ -13,6 +14,7 @@ interface SettingsModalProps {
   isOpen: boolean; onClose: () => void; settings: Settings;
   onSave: (newSettings: Settings | ((prev: Settings) => Settings)) => void | Promise<void>;
   syncStatus: string; syncError: string; user: UserType | null; onSync: () => Promise<void>; onAuthChange: () => void;
+  onThemeChange: (mode: ThemeMode) => void;
 }
 
 const ColorRow = ({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) => (
@@ -27,7 +29,7 @@ const ColorRow = ({ label, value, onChange }: { label: string; value: string; on
   </div>
 );
 
-export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, syncError, user, onSync, onAuthChange }: SettingsModalProps) => {
+export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, syncError, user, onSync, onAuthChange, onThemeChange }: SettingsModalProps) => {
   const [localSettings, setLocalSettings] = useState<Settings>(settings);
   const [showKey, setShowKey] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -78,27 +80,43 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
   return (
     <AnimatedModal isOpen={isOpen} className="max-w-md max-h-[90vh] overflow-y-auto rounded-2xl" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--outlineVariant)' }}>
       <div className="flex items-center justify-between p-4 border-b" style={{ borderColor: 'var(--outlineVariant)' }}>
-        <div><p className="coastal-kicker mb-0.5 flex items-center gap-1.5"><CitrusIcon className="w-3 h-3" style={{ color: '#78952D' }} />Make yourself at home</p><h2 className="text-xl font-semibold">Settings</h2></div>
+        <div><p className="coastal-kicker mb-0.5 flex items-center gap-1.5"><CitrusIcon className="w-3 h-3" style={{ color: 'var(--accent)' }} />Make yourself at home</p><h2 className="text-xl font-semibold">Settings</h2></div>
         <button onClick={onClose} style={{ color: 'var(--onSurfaceVariant)' }} aria-label="Close settings"><X className="w-4 h-4" /></button>
       </div>
       <div className="p-5 space-y-5">
         <section>
           <label className={sectionLabel} style={{ color: 'var(--onSurfaceVariant)' }}>Account &amp; cloud sync</label>
-          <div className="rounded-2xl p-4 space-y-3" style={{ background: 'color-mix(in srgb, var(--card), black 8%)', border: '1px solid var(--outlineVariant)' }}>
+          <div className="rounded-2xl p-4 space-y-3" style={{ background: 'var(--raised)', border: '1px solid var(--outlineVariant)' }}>
             <div className="flex items-center justify-between gap-3"><span className="text-xs" style={{ color: 'var(--onSurfaceVariant)' }}>Status</span><span className="text-xs text-right break-all" style={{ color: syncStatus.startsWith('OK') ? 'var(--accent)' : syncError ? 'var(--error)' : 'var(--onSurfaceVariant)' }}>{syncError || syncStatus || 'Not connected'}</span></div>
             {user && <div className="flex items-center justify-between gap-3"><span className="text-xs" style={{ color: 'var(--onSurfaceVariant)' }}>Account</span><span className="text-xs truncate" style={{ color: 'var(--onSurface)' }}>{user.email}</span></div>}
             <div className="flex items-center gap-2">
               {user ? (
                 <>
-                  <button onClick={onSync} className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl" style={{ background: '#243F83', color: '#FFFDF7' }}><RefreshCw className="w-3.5 h-3.5" />Sync now</button>
+                  <button onClick={onSync} className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl" style={{ background: 'var(--primary)', color: 'var(--onPrimary)' }}><RefreshCw className="w-3.5 h-3.5" />Sync now</button>
                   <button onClick={handleSignOut} disabled={signingOut} className="px-4 py-2.5 text-xs rounded-xl disabled:opacity-50" style={{ border: '1px solid var(--outlineVariant)', color: 'var(--error, #B3261E)' }}><LogOut className="w-3.5 h-3.5 inline mr-1" />Sign out</button>
                 </>
               ) : (
-                <button onClick={onAuthChange} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl" style={{ background: '#243F83', color: '#FFFDF7' }}><User className="w-3.5 h-3.5" />Sign in</button>
+                <button onClick={onAuthChange} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl" style={{ background: 'var(--primary)', color: 'var(--onPrimary)' }}><User className="w-3.5 h-3.5" />Sign in</button>
               )}
             </div>
           </div>
         </section>
+        {!(isAndroid() && settings.useSystemTheme) && <section>
+          <label className={sectionLabel} style={{ color: 'var(--onSurfaceVariant)' }}>Appearance</label>
+          <div className="grid grid-cols-2 gap-2">
+            {([['light', Sun, 'Light'], ['dark', Moon, 'Dark']] as const).map(([mode, Icon, label]) => {
+              const active = settings.themeMode === mode;
+              return (
+                <button key={mode} onClick={() => onThemeChange(mode)} aria-pressed={active}
+                  className="flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold"
+                  style={{ background: active ? 'var(--primary)' : 'var(--raised)', color: active ? 'var(--onPrimary)' : 'var(--onSurface)', border: `1px solid ${active ? 'var(--primary)' : 'var(--outlineVariant)'}` }}>
+                  <Icon className="w-3.5 h-3.5" />{label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[10px] mt-1.5" style={{ color: 'var(--onSurfaceVariant)' }}>Dark mode inverts the palette while keeping your colours.</p>
+        </section>}
         <section>
           <label className={sectionLabel} style={{ color: 'var(--onSurfaceVariant)' }}>AI provider</label>
           <div className="grid grid-cols-2 gap-2">
@@ -107,7 +125,7 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
               return (
                 <button key={provider} onClick={() => setLocalSettings({ ...localSettings, aiProvider: provider })}
                   className="rounded-xl px-3 py-2.5 text-left transition-colors"
-                  style={{ background: active ? '#243F83' : 'color-mix(in srgb, var(--card), black 8%)', color: active ? '#FFFDF7' : 'var(--onSurface)', border: `1px solid ${active ? '#243F83' : 'var(--outlineVariant)'}` }}>
+                  style={{ background: active ? 'var(--primary)' : 'var(--raised)', color: active ? 'var(--onPrimary)' : 'var(--onSurface)', border: `1px solid ${active ? 'var(--primary)' : 'var(--outlineVariant)'}` }}>
                   <span className="block text-xs font-bold">{AI_PROVIDERS[provider]}</span>
                   <span className="block text-[10px] opacity-75">{provider === 'groq' ? 'Fast · recommended' : 'Fallback'}</span>
                 </button>
@@ -131,7 +149,7 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
           <div className="flex flex-wrap gap-2">
             {Object.entries(localSettings.aiProvider === 'groq' ? GROQ_MODELS : GEMINI_MODELS).map(([id, label]) => {
               const active = (localSettings.aiProvider === 'groq' ? localSettings.groqModel : localSettings.geminiModel) === id;
-              return <button key={id} onClick={() => setModel(id)} className="flex-1 py-2 px-2 rounded-xl text-xs transition-colors" style={{ background: active ? '#243F83' : 'color-mix(in srgb, var(--card), black 8%)', color: active ? '#FFFDF7' : 'var(--onSurfaceVariant)', border: `1px solid ${active ? '#243F83' : 'var(--outlineVariant)'}` }}>{label}</button>;
+              return <button key={id} onClick={() => setModel(id)} className="flex-1 py-2 px-2 rounded-xl text-xs transition-colors" style={{ background: active ? 'var(--primary)' : 'var(--raised)', color: active ? 'var(--onPrimary)' : 'var(--onSurfaceVariant)', border: `1px solid ${active ? 'var(--primary)' : 'var(--outlineVariant)'}` }}>{label}</button>;
             })}
           </div>
         </section>
@@ -144,8 +162,8 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
         </section>
         <section>
           <label className={sectionLabel} style={{ color: 'var(--onSurfaceVariant)' }}>Updates</label>
-          <div className="rounded-2xl p-4 space-y-3" style={{ background: 'color-mix(in srgb, var(--card), black 8%)', border: '1px solid var(--outlineVariant)' }}>
-            <button onClick={handleCheckUpdate} disabled={updating} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl disabled:opacity-50" style={{ background: '#243F83', color: '#FFFDF7' }}><Download className="w-3.5 h-3.5" />{updating ? 'Checking...' : 'Check for updates'}</button>
+          <div className="rounded-2xl p-4 space-y-3" style={{ background: 'var(--raised)', border: '1px solid var(--outlineVariant)' }}>
+            <button onClick={handleCheckUpdate} disabled={updating} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl disabled:opacity-50" style={{ background: 'var(--primary)', color: 'var(--onPrimary)' }}><Download className="w-3.5 h-3.5" />{updating ? 'Checking...' : 'Check for updates'}</button>
             {updateError && <p className="text-xs" style={{ color: 'var(--error)' }}>{updateError}</p>}
           </div>
         </section>
@@ -155,7 +173,7 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
               <label className="text-[10px] uppercase tracking-[.16em] font-bold" style={{ color: 'var(--onSurfaceVariant)' }}>Interface colours</label>
               <button onClick={handleResetToDefaults} className="text-[10px] uppercase tracking-wider font-bold px-3 py-1.5 rounded-lg" style={{ color: 'var(--ink-blue)', border: '1px solid var(--outlineVariant)' }}>Reset palette</button>
             </div>
-            <div className="grid grid-cols-1 gap-4 p-4 rounded-2xl" style={{ background: 'color-mix(in srgb, var(--card), black 8%)', border: '1px solid var(--outlineVariant)' }}>
+            <div className="grid grid-cols-1 gap-4 p-4 rounded-2xl" style={{ background: 'var(--raised)', border: '1px solid var(--outlineVariant)' }}>
               <ColorRow label="Accent / citrus green" value={localSettings.accentColor} onChange={v => setLocalSettings({ ...localSettings, accentColor: v })} />
               <ColorRow label="Paper background" value={localSettings.bgColor} onChange={v => setLocalSettings({ ...localSettings, bgColor: v })} />
               <ColorRow label="Card / ivory" value={localSettings.cardColor} onChange={v => setLocalSettings({ ...localSettings, cardColor: v })} />
@@ -176,7 +194,7 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
       <div className="flex items-center justify-end gap-2 p-4 border-t" style={{ borderColor: 'var(--outlineVariant)' }}>
         {saveError && <span className="text-xs mr-auto" style={{ color: 'var(--error)' }}>{saveError}</span>}
         <button onClick={onClose} disabled={saving} className="px-4 py-2.5 text-xs rounded-xl disabled:opacity-50" style={{ color: 'var(--onSurfaceVariant)' }}>Cancel</button>
-        <button onClick={handleSave} disabled={saving} className="px-6 py-2.5 text-xs font-bold rounded-xl disabled:opacity-50" style={{ background: '#243F83', color: '#FFFDF7' }}>{saving ? 'Saving...' : 'Save changes'}</button>
+        <button onClick={handleSave} disabled={saving} className="px-6 py-2.5 text-xs font-bold rounded-xl disabled:opacity-50" style={{ background: 'var(--primary)', color: 'var(--onPrimary)' }}>{saving ? 'Saving...' : 'Save changes'}</button>
       </div>
     </AnimatedModal>
   );

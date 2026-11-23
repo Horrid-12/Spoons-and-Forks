@@ -227,9 +227,9 @@ export const computeStats = (
   const streaks = streakFromDays(days, todayKey);
   // Macro distribution from average daily macro calories (4/4/9 kcal per gram).
   const macroKcal = [
-    { key: 'protein', label: 'Protein', grams: avgProtein, kcal: avgProtein * 4, color: '#78952D' },
-    { key: 'carbs', label: 'Carbs', grams: avgCarbs, kcal: avgCarbs * 4, color: '#A9C448' },
-    { key: 'fat', label: 'Fats', grams: avgFat, kcal: avgFat * 9, color: '#243F83' },
+    { key: 'protein', label: 'Protein', grams: avgProtein, kcal: avgProtein * 4, color: 'var(--secondary)' },
+    { key: 'carbs', label: 'Carbs', grams: avgCarbs, kcal: avgCarbs * 4, color: 'var(--citrus)' },
+    { key: 'fat', label: 'Fats', grams: avgFat, kcal: avgFat * 9, color: 'var(--primary)' },
   ];
   const macroKcalTotal = macroKcal.reduce((sum, m) => sum + m.kcal, 0);
   const distribution = macroKcal.map(m => ({

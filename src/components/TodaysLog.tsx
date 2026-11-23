@@ -26,9 +26,9 @@ export const TodaysLog = ({ entries, onDelete, onUpdate }: TodaysLogProps) => {
         <div className="px-6 py-7 flex-1 flex flex-col items-center justify-center text-center">
           <EmptyPlate className="w-44 h-auto mb-2" />
           <p className="display-font text-lg leading-tight flex items-center justify-center gap-1.5" style={{ color: 'var(--onBackground)' }}>
-            <Ornament className="w-2.5 h-2.5" style={{ color: '#A9C448' }} />
+            <Ornament className="w-2.5 h-2.5" style={{ color: 'var(--citrus)' }} />
             Nothing on the table yet
-            <Ornament className="w-2.5 h-2.5" style={{ color: '#A9C448' }} />
+            <Ornament className="w-2.5 h-2.5" style={{ color: 'var(--citrus)' }} />
           </p>
           <p className="text-xs mt-1" style={{ color: 'var(--onSurfaceVariant)' }}>Add your first meal above and set the table.</p>
         </div>
@@ -40,14 +40,14 @@ export const TodaysLog = ({ entries, onDelete, onUpdate }: TodaysLogProps) => {
               className="grid grid-cols-12 gap-2 px-4 py-2 items-center text-sm border-b last:border-b-0 transition-colors"
               style={{
                 borderColor: 'color-mix(in srgb, var(--outlineVariant) 55%, transparent)',
-                background: index % 2 === 0 ? 'var(--card)' : 'color-mix(in srgb, var(--card), #F5F0E5 55%)',
+                background: index % 2 === 0 ? 'var(--card)' : 'var(--stripe)',
               }}
             >
               <div className="col-span-2 text-xs tabular-nums" style={{ color: 'var(--onSurfaceVariant)' }}>{formatTime(entry.timestamp)}</div>
               <div className="col-span-6 sm:col-span-5 min-w-0 font-semibold leading-snug" style={{ color: 'var(--onSurface)' }}>
                 <span className="block truncate" title={entry.description}>{entry.description}</span>
               </div>
-              <div className="col-span-2 text-right font-bold tabular-nums" style={{ color: '#243F83' }}>
+              <div className="col-span-2 text-right font-bold tabular-nums" style={{ color: 'var(--primary)' }}>
                 {editingId === entry.id ? (
                   <div className="flex items-center justify-end gap-1">
                     <input type="number" value={editValue} onChange={e => setEditValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') commitEdit(entry.id); if (e.key === 'Escape') cancelEdit(); }} autoFocus className="w-14 px-1.5 py-0.5 text-xs text-right rounded-md focus:outline-none" style={{ background: 'color-mix(in srgb, var(--card), black 12%)', border: '1px solid var(--accent)', color: 'var(--onSurface)' }} />
@@ -62,7 +62,7 @@ export const TodaysLog = ({ entries, onDelete, onUpdate }: TodaysLogProps) => {
                 )}
               </div>
               <div className="col-span-2 text-right text-xs hidden sm:block tabular-nums" style={{ color: 'var(--onSurfaceVariant)' }}>
-                {entry.protein}<span style={{ color: '#78952D' }}>p</span> · {entry.carbs}<span style={{ color: '#A9C448' }}>c</span> · {entry.fat}<span style={{ color: '#6F7890' }}>f</span>
+                {entry.protein}<span style={{ color: 'var(--accent)' }}>p</span> · {entry.carbs}<span style={{ color: 'var(--citrus)' }}>c</span> · {entry.fat}<span style={{ color: 'var(--muted)' }}>f</span>
               </div>
               <div className="col-span-2 sm:col-span-1 flex justify-end">
                 <button onClick={() => onDelete(entry.id)} className="p-1.5 rounded-md transition-colors" style={{ color: 'var(--onSurfaceVariant)' }} aria-label="Delete entry"><Trash2 className="w-3.5 h-3.5" /></button>

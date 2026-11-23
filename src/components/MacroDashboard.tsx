@@ -4,10 +4,10 @@ import { CitrusIcon, Ornament, CornerTicks } from './decor';
 
 interface MacroDashboardProps { entries: FoodEntry[]; targets: Settings['targets']; }
 
-const COBALT = '#243F83';
-const OLIVE = '#78952D';
-const CITRUS = '#A9C448';
-const SEAFOAM = '#6F7890';
+const COBALT = 'var(--primary)';
+const OLIVE = 'var(--accent)';
+const CITRUS = 'var(--citrus)';
+const SEAFOAM = 'var(--muted)';
 
 /** Compact horizontal progress bar for a supporting macro. */
 const MacroBar = ({ label, current, target, unit, color, textColor }: {
@@ -62,7 +62,7 @@ const CalorieRing = ({ current, target }: { current: number; target: number }) =
         <span className="text-[9px] uppercase tracking-[.12em] font-bold mt-0.5" style={{ color: 'var(--onSurfaceVariant)' }}>
           of {target.toLocaleString()}
         </span>
-        <span className="text-[9px] font-bold tabular-nums mt-0.5 px-1.5 rounded" style={{ color: over ? 'var(--error)' : OLIVE, background: over ? 'color-mix(in srgb, var(--error) 12%, var(--card))' : '#E8EEDB' }}>
+        <span className="text-[9px] font-bold tabular-nums mt-0.5 px-1.5 rounded" style={{ color: over ? 'var(--error)' : OLIVE, background: over ? 'color-mix(in srgb, var(--error) 12%, var(--card))' : 'var(--secondaryContainer)' }}>
           {Math.round(percentage)}%
         </span>
       </div>
@@ -84,12 +84,12 @@ export const MacroDashboard = ({ entries, targets }: MacroDashboardProps) => {
       <div className="flex items-center justify-between gap-2 mb-3">
         <div className="min-w-0">
           <p className="coastal-kicker mb-0.5 flex items-center gap-1.5">
-            <Ornament className="w-2 h-2 shrink-0" style={{ color: '#A9C448' }} />
+            <Ornament className="w-2 h-2 shrink-0" style={{ color: 'var(--citrus)' }} />
             The daily balance
           </p>
           <p className="text-xs truncate" style={{ color: 'var(--onSurfaceVariant)' }}>A simple read on what you've had</p>
         </div>
-        <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style={{ color: COBALT, background: '#E8EEDB' }}>
+        <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style={{ color: COBALT, background: 'var(--secondaryContainer)' }}>
           <CitrusIcon className="w-[18px] h-[18px]" />
         </div>
       </div>

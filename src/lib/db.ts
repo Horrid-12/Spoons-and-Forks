@@ -62,6 +62,7 @@ const SETTINGS_DEFAULTS: Settings = {
   geminiModel: DEFAULT_GEMINI_MODEL,
   targets: { calories: 2500, protein: 150, carbs: 300, fat: 80 },
   useSystemTheme: false,
+  themeMode: 'light',
 };
 
 const LEGACY_PALETTE = {
@@ -123,6 +124,7 @@ async function saveSettingsRaw(db: Database, s: Settings): Promise<void> {
     ['geminiModel', normalizeGeminiModel(s.geminiModel)],
     ['targets', s.targets],
     ['useSystemTheme', s.useSystemTheme],
+    ['themeMode', s.themeMode === 'dark' ? 'dark' : 'light'],
   ];
   for (const [k, v] of pairs) {
     await db.execute(
@@ -396,7 +398,11 @@ export async function pullSettingsFromSupabase(): Promise<Settings | null> {
     if (!data) return null;
     console.log('[sync] Settings pulled from Supabase:', data.settings);
     const remote = data.settings as Settings;
-    return { ...remote, ...normalizeAiSettings(remote) };
+    return {
+      ...remote,
+      themeMode: remote.themeMode === 'dark' ? 'dark' : 'light',
+      ...normalizeAiSettings(remote),
+    };
   } catch (e) {
     console.warn('[sync] Settings pull failed:', e);
     return null;

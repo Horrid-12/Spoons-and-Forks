@@ -83,9 +83,9 @@ export function AndroidPreview() {
   if (!eligible) return null;
 
   const chip = (active: boolean) => ({
-    backgroundColor: active ? '#243F83' : 'transparent',
-    color: active ? '#FFFDF7' : 'var(--ink-blue)',
-    border: `1px solid ${active ? '#243F83' : 'var(--outlineVariant)'}`,
+    backgroundColor: active ? 'var(--primary)' : 'transparent',
+    color: active ? 'var(--onPrimary)' : 'var(--ink-blue)',
+    border: `1px solid ${active ? 'var(--primary)' : 'var(--outlineVariant)'}`,
   });
 
   return (
@@ -106,7 +106,7 @@ export function AndroidPreview() {
       {isOpen && (
         <div
           className="fixed inset-0 z-[60] flex flex-col"
-          style={{ backgroundColor: 'color-mix(in srgb, #243F83 72%, transparent)' }}
+          style={{ backgroundColor: 'color-mix(in srgb, var(--primary) 72%, transparent)' }}
           role="dialog"
           aria-modal="true"
           aria-label="Android layout preview"
@@ -190,7 +190,7 @@ export function AndroidPreview() {
           <div ref={stageRef} className="flex-1 min-h-0 flex items-center justify-center p-4">
             <div
               className="shrink-0 rounded-[2.5rem] p-2"
-              style={{ width: width * scale + 16, height: height * scale + 16, backgroundColor: '#25345B' }}
+              style={{ width: width * scale + 16, height: height * scale + 16, backgroundColor: 'var(--onBackground)' }}
             >
               <div
                 className="overflow-hidden rounded-[2rem] bg-white"
@@ -209,7 +209,7 @@ export function AndroidPreview() {
 
           <p
             className="shrink-0 text-center pb-3 text-[10px] tracking-wide"
-            style={{ color: 'color-mix(in srgb, #FFFDF7 82%, transparent)' }}
+            style={{ color: 'color-mix(in srgb, var(--ivory) 82%, transparent)' }}
           >
             Dev-only view · the preview runs a second app instance and shares the local database and sync session
           </p>

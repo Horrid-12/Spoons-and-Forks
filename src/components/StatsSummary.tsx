@@ -50,14 +50,14 @@ export const StatsSummary = ({ entries, targets, dayStartHour }: StatsSummaryPro
       <div className="flex items-start justify-between gap-3 mb-2.5">
         <div>
           <p className="coastal-kicker mb-0.5 flex items-center gap-1.5">
-            <Ornament className="w-2 h-2" style={{ color: '#A9C448' }} />
+            <Ornament className="w-2 h-2" style={{ color: 'var(--citrus)' }} />
             The weekly ledger
           </p>
           <p className="display-font text-base font-semibold leading-tight" style={{ color: 'var(--onBackground)' }}>
             At a glance
           </p>
         </div>
-        <OliveSprig className="w-12 h-6 shrink-0 mt-1" style={{ color: '#25345B' }} />
+        <OliveSprig className="w-12 h-6 shrink-0 mt-1" style={{ color: 'var(--onBackground)' }} />
       </div>
 
       <div className="grid grid-cols-2 gap-2">

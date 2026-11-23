@@ -19,6 +19,7 @@ import { StatsSummary } from './components/StatsSummary';
 import { StatisticsView } from './components/StatisticsView';
 import { AndroidPreview } from './components/AndroidPreview';
 import { DEFAULT_SETTINGS } from './lib/defaults';
+import { getThemeVars, type ThemeMode } from './lib/theme';
 
 function App() {
   const { settings, setSettings, loading: settingsLoading } = useSettings();
@@ -43,7 +44,7 @@ function App() {
   const mergeSettings = useCallback((remote: typeof settings) => {
     const cur = settingsRef.current;
     if (!remote || !cur) return;
-    const merged = { ...remote, accentColor: cur.accentColor, bgColor: cur.bgColor, cardColor: cur.cardColor, fontColor: cur.fontColor };
+    const merged = { ...remote, accentColor: cur.accentColor, bgColor: cur.bgColor, cardColor: cur.cardColor, fontColor: cur.fontColor, themeMode: cur.themeMode };
     // Local keys and provider choice win; remote settings fill in what is missing.
     Object.assign(merged, normalizeAiSettings({
       aiProvider: remote.aiProvider ?? cur.aiProvider,
@@ -208,39 +209,41 @@ function App() {
     }
   }, [reload]);
 
+  useEffect(() => {
+    if (!settings || (isAndroid() && settings.useSystemTheme)) return;
+    const vars = getThemeVars(settings);
+    const root = document.documentElement;
+    const mode = settings.themeMode === 'dark' ? 'dark' : 'light';
+    root.dataset.theme = mode;
+    root.style.colorScheme = mode;
+    document.body.style.backgroundColor = vars['--bg'];
+    document.body.style.color = vars['--onBackground'];
+    return () => {
+      root.removeAttribute('data-theme');
+      root.style.colorScheme = '';
+      document.body.style.backgroundColor = '';
+      document.body.style.color = '';
+    };
+  }, [settings?.themeMode, settings?.bgColor, settings?.cardColor, settings?.fontColor, settings?.accentColor, settings?.useSystemTheme]);
+
+  const setThemeMode = useCallback((mode: ThemeMode) => {
+    setSettings(prev => prev ? { ...prev, themeMode: mode } : prev);
+  }, [setSettings]);
+
+  const toggleTheme = useCallback(() => {
+    setSettings(prev => prev ? { ...prev, themeMode: prev.themeMode === 'dark' ? 'light' : 'dark' } : prev);
+  }, [setSettings]);
+
   if (settingsLoading || logLoading || !settings || (isAndroid() && settings.useSystemTheme && !m3Ready)) {
     return (
-      <div className="min-h-screen flex items-center justify-center font-mono text-[10px] uppercase tracking-widest" style={{ backgroundColor: 'var(--background, #202225)', color: 'var(--onBackground, #dcddde)' }}>
+      <div className="min-h-screen flex items-center justify-center font-mono text-[10px] uppercase tracking-widest" style={{ backgroundColor: 'var(--bg, #F5F0E5)', color: 'var(--onBackground, #25345B)' }}>
         Getting the table ready...
       </div>
     );
   }
 
-  const mixHex = (a: string, b: string, ratio: number): string => {
-    const p = (h: string) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-    const [ar, ag, ab] = p(a);
-    const [br, bg, bb] = p(b);
-    const m = (x: number, y: number) => Math.round(x * ratio + y * (1 - ratio));
-    return `#${[m(ar, br), m(ag, bg), m(ab, bb)].map(v => v.toString(16).padStart(2, '0')).join('')}`;
-  };
-
   const useM3 = isAndroid() && settings.useSystemTheme;
-  const containerStyle = (useM3
-    ? {}
-    : {
-        '--accent': settings.accentColor,
-        '--bg': settings.bgColor,
-        '--card': settings.cardColor,
-        '--font': settings.fontColor,
-        '--primary': '#243F83',
-        '--onPrimary': '#FFFDF7',
-        '--surfaceContainerLowest': mixHex(settings.cardColor, '#000000', 0.94),
-        '--surfaceContainerLow': mixHex(settings.cardColor, settings.bgColor, 0.13),
-        '--surfaceContainerHigh': mixHex(settings.cardColor, settings.bgColor, 0.25),
-        '--onSurface': settings.fontColor,
-        '--onSurfaceVariant': '#6F7890',
-        '--outlineVariant': '#D7CEB9',
-      }) as CSSProperties;
+  const containerStyle = (useM3 ? {} : getThemeVars(settings)) as CSSProperties;
 
   return (
     <div style={{ ...containerStyle, backgroundColor: useM3 ? 'var(--background)' : 'var(--bg, var(--background))', color: useM3 ? 'var(--onBackground)' : 'var(--font, var(--onBackground))', fontFamily: "'Epilogue', sans-serif" }} className="coastal-app min-h-screen">
@@ -254,6 +257,8 @@ function App() {
           updateAvailable={updateAvailable}
           updateVersion={updateVersion}
           user={user}
+          themeMode={settings.themeMode}
+          onToggleTheme={toggleTheme}
           dayStartHour={settings.dayStartHour}
           view={view}
           onOpenStatistics={() => setView('statistics')}
@@ -318,9 +323,9 @@ function App() {
 
         <footer className="mt-6 pt-4 text-center shrink-0" style={{ borderTop: '1px solid var(--outlineVariant)' }}>
           <p className="text-[10px] font-semibold uppercase tracking-[.18em] flex items-center justify-center gap-2" style={{ color: 'var(--onSurfaceVariant)' }}>
-            <Ornament className="w-2 h-2" style={{ color: '#A9C448' }} />
+            <Ornament className="w-2 h-2" style={{ color: 'var(--citrus)' }} />
             Made by Howwid with ♥
-            <Ornament className="w-2 h-2" style={{ color: '#A9C448' }} />
+            <Ornament className="w-2 h-2" style={{ color: 'var(--citrus)' }} />
           </p>
         </footer>
         </PullToRefresh>
@@ -336,6 +341,7 @@ function App() {
         user={user}
         onSync={handleRefresh}
         onAuthChange={handleAuthChange}
+        onThemeChange={setThemeMode}
       />
 
       <HistoryModal

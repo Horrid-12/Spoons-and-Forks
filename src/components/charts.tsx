@@ -29,7 +29,7 @@ const niceMax = (value: number): number => {
 export interface BarPoint { label: string; value: number; logged: boolean; isToday?: boolean }
 
 /** Responsive daily bar chart with an optional dashed target reference line. */
-export const BarChart = ({ data, target, color = '#243F83', height = 190 }: {
+export const BarChart = ({ data, target, color = 'var(--primary)', height = 190 }: {
   data: BarPoint[]; target?: number; color?: string; height?: number;
 }) => {
   const { ref, width: W } = useChartWidth(640);
@@ -89,7 +89,7 @@ export const BarChart = ({ data, target, color = '#243F83', height = 190 }: {
 };
 
 /** Compact line/area chart. `null` entries render as gaps, never zero values. */
-export const Sparkline = ({ values, color = '#78952D', target, height = 72 }: {
+export const Sparkline = ({ values, color = 'var(--accent)', target, height = 72 }: {
   values: (number | null)[]; color?: string; target?: number; height?: number;
 }) => {
   const { ref, width: W } = useChartWidth(320);
@@ -166,11 +166,11 @@ export const DonutChart = ({ segments, size = 116, label = 'Macro split' }: {
 /** Calendar heatmap: cobalt intensity shows how many entries were logged each day. */
 export const CalendarHeatmap = ({ days }: { days: DayStats[] }) => {
   const shade = (count: number): string => {
-    if (count <= 0) return 'color-mix(in srgb, var(--card), black 8%)';
-    if (count === 1) return 'color-mix(in srgb, var(--card) 55%, #243F83)';
-    if (count === 2) return 'color-mix(in srgb, var(--card) 30%, #243F83)';
-    if (count === 3) return 'color-mix(in srgb, var(--card) 12%, #243F83)';
-    return '#243F83';
+    if (count <= 0) return 'var(--raised)';
+    if (count === 1) return 'color-mix(in srgb, var(--card) 55%, var(--primary))';
+    if (count === 2) return 'color-mix(in srgb, var(--card) 30%, var(--primary))';
+    if (count === 3) return 'color-mix(in srgb, var(--card) 12%, var(--primary))';
+    return 'var(--primary)';
   };
   return (
     <div>

@@ -46,6 +46,11 @@
   --citrus: #A9C448;
   --sea-green: #78952D;
   --paper-line: rgba(36, 63, 131, 0.13);
+  --ivory: #FFFDF7;
+  --raised: color-mix(in srgb, var(--card), black 8%);
+  --stripe: color-mix(in srgb, var(--card), var(--paper) 55%);
+  --pattern-a: #243F83;
+  --pattern-b: #FFFDF7;
 }
 
 @layer base {
@@ -58,14 +63,24 @@
     -moz-osx-font-smoothing: grayscale;
     font-feature-settings: "cv11", "ss01";
   }
-  ::selection { background: #DDE7B3; color: #243F83; }
+  ::selection { background: var(--secondaryContainer); color: var(--primary); }
   ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: #C9C0AE; border-radius: 999px; }
-  ::-webkit-scrollbar-thumb:hover { background: #A9A08E; }
+  ::-webkit-scrollbar-thumb { background: var(--outlineVariant); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 }
 
 #root { min-height: 100vh; }
+
+/* Keep hand-drawn SVG ornaments in step with the active theme. */
+.coastal-app svg [stroke="#243F83"] { stroke: var(--primary); }
+.coastal-app svg [fill="#243F83"] { fill: var(--primary); }
+.coastal-app svg [stroke="#78952D"] { stroke: var(--secondary); }
+.coastal-app svg [fill="#78952D"] { fill: var(--secondary); }
+.coastal-app svg [stroke="#A9C448"] { stroke: var(--citrus); }
+.coastal-app svg [fill="#A9C448"] { fill: var(--citrus); }
+.coastal-app svg [fill="#F2E8CF"] { fill: var(--plate); }
+.coastal-app svg [fill="#FFFDF7"] { fill: var(--ivory); }
 
 .input-accent-bg {
   background-color: color-mix(in srgb, var(--accent) 9%, var(--card));
@@ -75,8 +90,8 @@
   min-height: 100vh;
   background-color: var(--bg, var(--paper));
   background-image:
-    radial-gradient(rgba(37, 52, 91, .05) 1px, transparent 1.2px),
-    repeating-linear-gradient(0deg, transparent 0 5px, rgba(85,73,49,.018) 6px);
+    radial-gradient(color-mix(in srgb, var(--primary) 10%, transparent) 1px, transparent 1.2px),
+    repeating-linear-gradient(0deg, transparent 0 5px, color-mix(in srgb, var(--onBackground) 2%, transparent) 6px);
   background-size: 22px 22px, auto;
   font-family: 'Epilogue', system-ui, sans-serif;
 }
@@ -90,8 +105,8 @@
   right: 0;
   height: 8px;
   pointer-events: none;
-  background: repeating-conic-gradient(#243F83 0% 25%, #FFFDF7 0% 50%) 0 0 / 16px 16px;
-  border-bottom: 1px solid rgba(36, 63, 131, .12);
+  background: repeating-conic-gradient(var(--pattern-a) 0% 25%, var(--pattern-b) 0% 50%) 0 0 / 16px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--pattern-a) 20%, transparent);
 }
 
 .coastal-app h1, .coastal-app h2, .coastal-app h3,

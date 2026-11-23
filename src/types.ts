@@ -30,4 +30,5 @@ export interface Settings {
   geminiModel: string;
   targets: MacroTargets;
   useSystemTheme: boolean;
+  themeMode: 'light' | 'dark';
 }

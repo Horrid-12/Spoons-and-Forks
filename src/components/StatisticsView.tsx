@@ -24,10 +24,10 @@ const round = (value: number) => Math.round(value).toLocaleString();
 const CardHeading = ({ kicker, title, icon }: { kicker: string; title: string; icon?: React.ReactNode }) => (
   <div className="flex items-start justify-between gap-3 mb-3">
     <div className="min-w-0">
-      <p className="coastal-kicker mb-0.5 flex items-center gap-1.5"><Ornament className="w-2 h-2 shrink-0" style={{ color: '#A9C448' }} />{kicker}</p>
+      <p className="coastal-kicker mb-0.5 flex items-center gap-1.5"><Ornament className="w-2 h-2 shrink-0" style={{ color: 'var(--citrus)' }} />{kicker}</p>
       <h3 className="text-base font-semibold leading-tight">{title}</h3>
     </div>
-    {icon && <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style={{ background: '#E8EEDB', color: '#243F83' }}>{icon}</div>}
+    {icon && <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style={{ background: 'var(--secondaryContainer)', color: 'var(--primary)' }}>{icon}</div>}
   </div>
 );
 
@@ -46,7 +46,7 @@ const DeltaBadge = ({ delta, previousLabel }: { delta: Delta | null; previousLab
   const Icon = delta.percent > 0 ? ArrowUpRight : delta.percent < 0 ? ArrowDownRight : Minus;
   return (
     <span className="inline-flex items-center gap-0.5 text-[10px] font-bold tabular-nums" style={{ color: 'var(--onSurfaceVariant)' }} title={`Previous: ${round(delta.previous)} · ${previousLabel}`}>
-      <Icon className="w-3 h-3" style={{ color: delta.percent > 0 ? '#78952D' : delta.percent < 0 ? '#243F83' : undefined }} />
+      <Icon className="w-3 h-3" style={{ color: delta.percent > 0 ? 'var(--accent)' : delta.percent < 0 ? 'var(--primary)' : undefined }} />
       {Math.abs(delta.percent).toFixed(0)}% <span className="font-normal opacity-70">vs prev</span>
     </span>
   );
@@ -79,15 +79,15 @@ export const StatisticsView = ({ entries, targets, dayStartHour, onBack }: Stati
   const heatmapDays = period === 'all' ? stats.consistency.heatmap.slice(-182) : stats.consistency.heatmap;
   const timeMax = Math.max(1, ...stats.patterns.timeOfDay.map(b => b.count));
   const macroSeries: { label: string; color: string; values: (number | null)[]; avg: number; target: number; completion: number }[] = [
-    { label: 'Protein', color: '#78952D', values: stats.macros.series.map(d => d.logged ? d.protein : null), avg: stats.macros.avg.protein, target: targets.protein, completion: stats.macros.completion.protein },
-    { label: 'Carbs', color: '#A9C448', values: stats.macros.series.map(d => d.logged ? d.carbs : null), avg: stats.macros.avg.carbs, target: targets.carbs, completion: stats.macros.completion.carbs },
-    { label: 'Fats', color: '#6F7890', values: stats.macros.series.map(d => d.logged ? d.fat : null), avg: stats.macros.avg.fat, target: targets.fat, completion: stats.macros.completion.fat },
+    { label: 'Protein', color: 'var(--accent)', values: stats.macros.series.map(d => d.logged ? d.protein : null), avg: stats.macros.avg.protein, target: targets.protein, completion: stats.macros.completion.protein },
+    { label: 'Carbs', color: 'var(--citrus)', values: stats.macros.series.map(d => d.logged ? d.carbs : null), avg: stats.macros.avg.carbs, target: targets.carbs, completion: stats.macros.completion.carbs },
+    { label: 'Fats', color: 'var(--muted)', values: stats.macros.series.map(d => d.logged ? d.fat : null), avg: stats.macros.avg.fat, target: targets.fat, completion: stats.macros.completion.fat },
   ];
 
   return (
     <div className="space-y-5 md:space-y-6">
       <div>
-        <button onClick={onBack} className="inline-flex items-center gap-1.5 text-xs font-bold mb-3 px-2 py-1.5 rounded-md" style={{ color: '#243F83', background: '#E8EEDB' }}>
+        <button onClick={onBack} className="inline-flex items-center gap-1.5 text-xs font-bold mb-3 px-2 py-1.5 rounded-md" style={{ color: 'var(--primary)', background: 'var(--secondaryContainer)' }}>
           <ArrowLeft className="w-3.5 h-3.5" /> Back to journal
         </button>
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -103,9 +103,9 @@ export const StatisticsView = ({ entries, targets, dayStartHour, onBack }: Stati
             <button key={key} onClick={() => setPeriod(key)} aria-pressed={period === key}
               className="text-xs font-bold px-3 py-1.5 rounded-md transition-colors"
               style={{
-                background: period === key ? '#243F83' : 'color-mix(in srgb, var(--card), black 7%)',
-                color: period === key ? '#FFFDF7' : 'var(--onSurfaceVariant)',
-                border: `1px solid ${period === key ? '#243F83' : 'var(--outlineVariant)'}`,
+                background: period === key ? 'var(--primary)' : 'var(--raised)',
+                color: period === key ? 'var(--onPrimary)' : 'var(--onSurfaceVariant)',
+                border: `1px solid ${period === key ? 'var(--primary)' : 'var(--outlineVariant)'}`,
               }}>
               {PERIOD_LABELS[key]}
             </button>
@@ -238,7 +238,7 @@ export const StatisticsView = ({ entries, targets, dayStartHour, onBack }: Stati
         </section>
 
         <section className="coastal-card p-4">
-          <CardHeading kicker="From the notebook" title="Most logged entries" icon={<Ornament className="w-4 h-4" style={{ color: '#A9C448' }} />} />
+          <CardHeading kicker="From the notebook" title="Most logged entries" icon={<Ornament className="w-4 h-4" style={{ color: 'var(--citrus)' }} />} />
           {stats.patterns.frequent.length === 0 ? (
             <div className="py-10 text-center text-xs" style={{ color: 'var(--onSurfaceVariant)' }}>No descriptions logged in this period.</div>
           ) : (
@@ -246,11 +246,11 @@ export const StatisticsView = ({ entries, targets, dayStartHour, onBack }: Stati
               <p className="text-[10px] mb-2" style={{ color: 'var(--onSurfaceVariant)' }}>Exact text as you wrote it — not standardized foods.</p>
               <div className="space-y-1">
                 {stats.patterns.frequent.map((item, i) => (
-                  <div key={item.label} className="flex items-center gap-2 px-2 py-1.5 rounded-md text-xs" style={{ background: i % 2 === 0 ? 'var(--card)' : 'color-mix(in srgb, var(--card), #F5F0E5 60%)' }}>
-                    <span className="w-5 h-5 shrink-0 rounded flex items-center justify-center text-[10px] font-bold" style={{ background: '#243F83', color: '#FFFDF7' }}>{i + 1}</span>
+                  <div key={item.label} className="flex items-center gap-2 px-2 py-1.5 rounded-md text-xs" style={{ background: i % 2 === 0 ? 'var(--card)' : 'var(--stripe)' }}>
+                    <span className="w-5 h-5 shrink-0 rounded flex items-center justify-center text-[10px] font-bold" style={{ background: 'var(--primary)', color: 'var(--onPrimary)' }}>{i + 1}</span>
                     <span className="flex-1 min-w-0 truncate font-semibold" title={item.label}>{item.label}</span>
                     <span className="shrink-0 tabular-nums" style={{ color: 'var(--onSurfaceVariant)' }}>{item.count}×</span>
-                    <span className="shrink-0 font-bold tabular-nums w-14 text-right" style={{ color: '#78952D' }}>{round(item.avgCalories)} kcal</span>
+                    <span className="shrink-0 font-bold tabular-nums w-14 text-right" style={{ color: 'var(--accent)' }}>{round(item.avgCalories)} kcal</span>
                   </div>
                 ))}
               </div>
@@ -275,7 +275,7 @@ export const StatisticsView = ({ entries, targets, dayStartHour, onBack }: Stati
                     <span className="tabular-nums" style={{ color: 'var(--onSurfaceVariant)' }}>{bucket.count} · {Math.round(bucket.percent)}%</span>
                   </div>
                   <div className="h-2 rounded-full overflow-hidden" style={{ background: 'color-mix(in srgb, var(--card), black 12%)' }}>
-                    <div className="h-full rounded-full" style={{ width: `${(bucket.count / timeMax) * 100}%`, background: bucket.label === 'Morning' || bucket.label === 'Afternoon' ? '#A9C448' : '#243F83' }} />
+                    <div className="h-full rounded-full" style={{ width: `${(bucket.count / timeMax) * 100}%`, background: bucket.label === 'Morning' || bucket.label === 'Afternoon' ? 'var(--citrus)' : 'var(--primary)' }} />
                   </div>
                 </div>
               ))}
@@ -285,10 +285,10 @@ export const StatisticsView = ({ entries, targets, dayStartHour, onBack }: Stati
             <p className="coastal-kicker mb-2.5">Weekday vs weekend</p>
             <div className="grid grid-cols-2 gap-3">
               {[
-                { label: 'Weekdays', data: stats.patterns.weekday, color: '#243F83' },
-                { label: 'Weekends', data: stats.patterns.weekend, color: '#78952D' },
+                { label: 'Weekdays', data: stats.patterns.weekday, color: 'var(--primary)' },
+                { label: 'Weekends', data: stats.patterns.weekend, color: 'var(--accent)' },
               ].map(group => (
-                <div key={group.label} className="rounded-lg p-3" style={{ background: 'color-mix(in srgb, var(--card), #F5F0E5 55%)', border: '1px solid var(--outlineVariant)' }}>
+                <div key={group.label} className="rounded-lg p-3" style={{ background: 'var(--stripe)', border: '1px solid var(--outlineVariant)' }}>
                   <p className="text-[11px] font-bold" style={{ color: group.color }}>{group.label}</p>
                   <p className="display-font text-lg font-bold leading-tight mt-1 tabular-nums">{round(group.data.avgCalories)} <span className="text-[10px] font-semibold" style={{ color: 'var(--onSurfaceVariant)' }}>kcal / day</span></p>
                   <p className="text-[10px]" style={{ color: 'var(--onSurfaceVariant)' }}>{group.data.days} logged days</p>
