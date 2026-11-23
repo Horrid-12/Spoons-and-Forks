@@ -25,13 +25,32 @@ export const Header = ({ onOpenSettings, onOpenHistory, onOpenAuth, onUpdate, up
     await supabase.auth.signOut();
   };
 
+  const pages = [
+    { label: 'Journal', onClick: onGoDashboard, Icon: NotebookPen, active: view === 'dashboard' },
+    { label: 'Statistics', onClick: onOpenStatistics, Icon: BarChart3, active: view === 'statistics' },
+    { label: 'History', onClick: onOpenHistory, Icon: History, active: false },
+    { label: 'Settings', onClick: onOpenSettings, Icon: SettingsIcon, active: false },
+  ];
+
+  const pageStyle = (active: boolean) => ({
+    color: active ? '#FFFDF7' : '#243F83',
+    background: active ? '#243F83' : '#FFFDF7',
+    border: `1px solid ${active ? '#243F83' : 'var(--outlineVariant)'}`,
+  });
+
+  const authButton = (extra: string) => user ? (
+    <button onClick={handleSignOut} className={`${extra} flex items-center justify-center`} style={pageStyle(false)} aria-label="Sign out" title="Sign out"><LogOut className="w-4 h-4" /></button>
+  ) : (
+    <button onClick={onOpenAuth} className={`${extra} flex items-center justify-center`} style={pageStyle(false)} aria-label="Sign in" title="Sign in"><User className="w-4 h-4" /></button>
+  );
+
   return (
     <header className="pt-4 sm:pt-5">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 pb-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="relative w-10 h-10 rounded-lg flex items-center justify-center shadow-sm shrink-0" style={{ background: '#243F83', color: '#FFFDF7' }}>
+          <div className="relative w-10 h-10 rounded-lg flex items-center justify-center shrink-0" style={{ background: '#243F83', color: '#FFFDF7' }}>
             <Utensils className="w-[18px] h-[18px]" />
-            <span className="absolute -bottom-1.5 -right-1.5 w-4 h-4 rounded-full flex items-center justify-center" style={{ background: '#FFFDF7', border: '1px solid #D7CEB9' }}>
+            <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full flex items-center justify-center" style={{ background: '#FFFDF7', border: '1px solid #D7CEB9' }}>
               <CitrusIcon className="w-3 h-3" style={{ color: '#78952D' }} />
             </span>
           </div>
@@ -47,35 +66,47 @@ export const Header = ({ onOpenSettings, onOpenHistory, onOpenAuth, onUpdate, up
             </button>
           )}
         </div>
-        <div className="flex items-center gap-2">
-          <div className="hidden sm:flex flex-col items-end mr-1">
+        {/* Desktop controls */}
+        <div className="hidden md:flex items-center gap-2">
+          <div className="flex flex-col items-end mr-1">
             <span className="text-xs font-semibold" style={{ color: 'var(--onBackground)' }}>{getReadableDay(todayString)}</span>
             <span className="text-[10px] uppercase tracking-widest" style={{ color: 'var(--onSurfaceVariant)' }}>Cycle starts {String(dayStartHour).padStart(2, '0')}:00</span>
           </div>
-          {[
-            { label: 'Journal', onClick: onGoDashboard, Icon: NotebookPen, active: view === 'dashboard' },
-            { label: 'Statistics', onClick: onOpenStatistics, Icon: BarChart3, active: view === 'statistics' },
-            { label: 'History', onClick: onOpenHistory, Icon: History, active: false },
-            { label: 'Settings', onClick: onOpenSettings, Icon: SettingsIcon, active: false },
-          ].map(({label, onClick, Icon, active}) => (
+          {pages.map(({ label, onClick, Icon, active }) => (
             <button key={label} onClick={onClick} aria-label={label} title={label} aria-current={active ? 'page' : undefined}
               className="w-9 h-9 rounded-lg flex items-center justify-center"
-              style={{ color: active ? '#FFFDF7' : '#243F83', background: active ? '#243F83' : '#FFFDF7', border: `1px solid ${active ? '#243F83' : 'var(--outlineVariant)'}` }}>
+              style={pageStyle(active)}>
               <Icon className="w-4 h-4" />
             </button>
           ))}
           {user ? (
             <div className="flex items-center gap-2">
               <span className="text-xs hidden lg:block" style={{ color: 'var(--onSurfaceVariant)' }}>{user.email}</span>
-              <button onClick={handleSignOut} className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ color: '#243F83', background: '#FFFDF7', border: '1px solid var(--outlineVariant)' }} aria-label="Sign out" title="Sign out"><LogOut className="w-4 h-4" /></button>
+              {authButton('w-9 h-9 rounded-lg')}
             </div>
           ) : (
-            <button onClick={onOpenAuth} className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ color: '#243F83', background: '#FFFDF7', border: '1px solid var(--outlineVariant)' }} aria-label="Sign in" title="Sign in"><User className="w-4 h-4" /></button>
+            authButton('w-9 h-9 rounded-lg')
           )}
         </div>
       </div>
       {/* Azulejo checkerboard separator under the masthead */}
       <CheckerStrip className="h-[5px] rounded-full opacity-70" style={{ backgroundSize: '10px 10px' }} />
+
+      {/* Mobile: page controls docked at the bottom centre, above the log bar */}
+      <div
+        className="md:hidden fixed left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 rounded-2xl px-2 py-1.5"
+        style={{ bottom: '0.75rem', backgroundColor: 'var(--card, #FFFDF7)', border: '1px solid var(--outlineVariant)' }}
+      >
+        {pages.map(({ label, onClick, Icon, active }) => (
+          <button key={label} onClick={onClick} aria-label={label} title={label} aria-current={active ? 'page' : undefined}
+            className="w-10 h-10 rounded-xl flex items-center justify-center"
+            style={pageStyle(active)}>
+            <Icon className="w-[18px] h-[18px]" />
+          </button>
+        ))}
+        <span className="w-px h-6 mx-0.5" style={{ backgroundColor: 'var(--outlineVariant)' }} aria-hidden="true" />
+        {authButton('w-10 h-10 rounded-xl')}
+      </div>
     </header>
   );
 };

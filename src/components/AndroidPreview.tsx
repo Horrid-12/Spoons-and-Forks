@@ -94,7 +94,7 @@ export function AndroidPreview() {
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className="fixed right-4 bottom-24 md:bottom-4 z-30 flex items-center gap-2 px-3.5 py-2 rounded-full text-[10px] font-bold uppercase tracking-[.16em] shadow-lg"
+          className="fixed right-4 bottom-24 md:bottom-4 z-30 flex items-center gap-2 px-3.5 py-2 rounded-full text-[10px] font-bold uppercase tracking-[.16em]"
           style={{ backgroundColor: 'var(--card)', color: 'var(--ink-blue)', border: '1px solid var(--outlineVariant)' }}
           title="Preview the Android layout (dev only)"
         >
@@ -106,7 +106,7 @@ export function AndroidPreview() {
       {isOpen && (
         <div
           className="fixed inset-0 z-[60] flex flex-col"
-          style={{ backgroundColor: 'color-mix(in srgb, #243F83 55%, transparent)', backdropFilter: 'blur(6px)' }}
+          style={{ backgroundColor: 'color-mix(in srgb, #243F83 72%, transparent)' }}
           role="dialog"
           aria-modal="true"
           aria-label="Android layout preview"
@@ -189,7 +189,7 @@ export function AndroidPreview() {
 
           <div ref={stageRef} className="flex-1 min-h-0 flex items-center justify-center p-4">
             <div
-              className="shrink-0 rounded-[2.5rem] p-2 shadow-2xl"
+              className="shrink-0 rounded-[2.5rem] p-2"
               style={{ width: width * scale + 16, height: height * scale + 16, backgroundColor: '#25345B' }}
             >
               <div

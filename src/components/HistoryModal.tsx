@@ -32,7 +32,7 @@ export const HistoryModal = ({ isOpen, onClose, entries, dayStartHour, onDelete 
   const formatTime = (timestamp: number) => new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
   return (
-    <AnimatedModal isOpen={isOpen} className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col rounded-2xl" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--outlineVariant)', boxShadow: '0 20px 60px rgba(30,40,65,.18)' }}>
+    <AnimatedModal isOpen={isOpen} className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col rounded-2xl" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--outlineVariant)' }}>
       <CheckerStrip className="h-[5px] shrink-0 opacity-80" style={{ backgroundSize: '10px 10px' }} />
       <div className="flex items-center justify-between p-4 shrink-0 border-b" style={{ borderColor: 'var(--outlineVariant)' }}>
         <div><p className="coastal-kicker mb-0.5 flex items-center gap-1.5"><Ornament className="w-2 h-2" style={{ color: '#A9C448' }} />The archive</p><h2 className="text-xl font-semibold">Food history</h2></div>
@@ -50,7 +50,7 @@ export const HistoryModal = ({ isOpen, onClose, entries, dayStartHour, onDelete 
                 <div className="col-span-2 text-right font-bold text-sm" style={{ color: 'var(--accent)' }}>{totals.calories}</div>
                 <div className="col-span-2 sm:col-span-3 text-right text-xs hidden sm:block" style={{ color: 'var(--onSurfaceVariant)' }}>{totals.protein}p / {totals.carbs}c / {totals.fat}f</div>
               </button>
-              <div className={`grid transition-[grid-template-rows] duration-300 ease-out ${isExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+              <div className={`grid ${isExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
                 <div className="overflow-hidden">
                   <div className="px-3 py-1.5 space-y-0" style={{ borderTop: '1px solid var(--outlineVariant)', background: 'var(--card)' }}>
                     {items.map((entry, i) => <div key={entry.id} className="grid grid-cols-12 gap-2 px-3 py-1.5 items-center text-xs border-b last:border-b-0" style={{ borderColor: 'color-mix(in srgb, var(--outlineVariant) 55%, transparent)', background: i % 2 === 0 ? 'var(--card)' : 'color-mix(in srgb, var(--card), #F5F0E5 55%)' }}>

@@ -32,7 +32,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthChange }: AuthModalProps) => 
   };
 
   return (
-    <AnimatedModal isOpen={isOpen} className="max-w-sm rounded-2xl p-6" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--outlineVariant)', boxShadow: '0 20px 60px rgba(30,40,65,.18)' }}>
+    <AnimatedModal isOpen={isOpen} className="max-w-sm rounded-2xl p-6" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--outlineVariant)' }}>
       <div className="flex items-center justify-between mb-5">
         <div><p className="coastal-kicker mb-0.5 flex items-center gap-1.5"><Ornament className="w-2 h-2" style={{ color: '#A9C448' }} />Welcome to the table</p><h2 className="text-xl font-semibold">Your account</h2></div>
         <button onClick={onClose} style={{ color: 'var(--onSurfaceVariant)' }} aria-label="Close"><X className="w-4 h-4" /></button>

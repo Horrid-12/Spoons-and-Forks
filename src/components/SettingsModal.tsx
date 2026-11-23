@@ -19,7 +19,7 @@ const ColorRow = ({ label, value, onChange }: { label: string; value: string; on
   <div className="flex items-center justify-between gap-4">
     <span className="text-xs" style={{ color: 'var(--onSurfaceVariant)' }}>{label}</span>
     <div className="flex items-center gap-2">
-      <div className="relative w-8 h-8 rounded-lg overflow-hidden cursor-pointer shadow-inner" style={{ backgroundColor: value, border: '1px solid var(--outlineVariant)' }}>
+      <div className="relative w-8 h-8 rounded-lg overflow-hidden cursor-pointer" style={{ backgroundColor: value, border: '1px solid var(--outlineVariant)' }}>
         <input type="color" value={value} onChange={e => onChange(e.target.value)} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer p-0 border-none" aria-label={`Pick ${label}`} />
       </div>
       <input type="text" value={value} onChange={e => onChange(e.target.value)} className="w-24 px-2 py-1 font-mono text-xs focus:outline-none rounded-lg" style={{ background: 'var(--surfaceContainerLowest)', border: '1px solid var(--outlineVariant)', color: 'var(--onSurface)' }} />
@@ -76,12 +76,29 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
   const inputStyle = { backgroundColor: 'var(--surfaceContainerLowest)', border: '1px solid var(--outlineVariant)', color: 'var(--onSurface)' };
 
   return (
-    <AnimatedModal isOpen={isOpen} className="max-w-md max-h-[90vh] overflow-y-auto rounded-2xl" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--outlineVariant)', boxShadow: '0 20px 60px rgba(30,40,65,.18)' }}>
+    <AnimatedModal isOpen={isOpen} className="max-w-md max-h-[90vh] overflow-y-auto rounded-2xl" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--outlineVariant)' }}>
       <div className="flex items-center justify-between p-4 border-b" style={{ borderColor: 'var(--outlineVariant)' }}>
         <div><p className="coastal-kicker mb-0.5 flex items-center gap-1.5"><CitrusIcon className="w-3 h-3" style={{ color: '#78952D' }} />Make yourself at home</p><h2 className="text-xl font-semibold">Settings</h2></div>
         <button onClick={onClose} style={{ color: 'var(--onSurfaceVariant)' }} aria-label="Close settings"><X className="w-4 h-4" /></button>
       </div>
       <div className="p-5 space-y-5">
+        <section>
+          <label className={sectionLabel} style={{ color: 'var(--onSurfaceVariant)' }}>Account &amp; cloud sync</label>
+          <div className="rounded-2xl p-4 space-y-3" style={{ background: 'color-mix(in srgb, var(--card), black 8%)', border: '1px solid var(--outlineVariant)' }}>
+            <div className="flex items-center justify-between gap-3"><span className="text-xs" style={{ color: 'var(--onSurfaceVariant)' }}>Status</span><span className="text-xs text-right break-all" style={{ color: syncStatus.startsWith('OK') ? 'var(--accent)' : syncError ? 'var(--error)' : 'var(--onSurfaceVariant)' }}>{syncError || syncStatus || 'Not connected'}</span></div>
+            {user && <div className="flex items-center justify-between gap-3"><span className="text-xs" style={{ color: 'var(--onSurfaceVariant)' }}>Account</span><span className="text-xs truncate" style={{ color: 'var(--onSurface)' }}>{user.email}</span></div>}
+            <div className="flex items-center gap-2">
+              {user ? (
+                <>
+                  <button onClick={onSync} className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl" style={{ background: '#243F83', color: '#FFFDF7' }}><RefreshCw className="w-3.5 h-3.5" />Sync now</button>
+                  <button onClick={handleSignOut} disabled={signingOut} className="px-4 py-2.5 text-xs rounded-xl disabled:opacity-50" style={{ border: '1px solid var(--outlineVariant)', color: 'var(--error, #B3261E)' }}><LogOut className="w-3.5 h-3.5 inline mr-1" />Sign out</button>
+                </>
+              ) : (
+                <button onClick={onAuthChange} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl" style={{ background: '#243F83', color: '#FFFDF7' }}><User className="w-3.5 h-3.5" />Sign in</button>
+              )}
+            </div>
+          </div>
+        </section>
         <section>
           <label className={sectionLabel} style={{ color: 'var(--onSurfaceVariant)' }}>AI provider</label>
           <div className="grid grid-cols-2 gap-2">
@@ -89,7 +106,7 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
               const active = localSettings.aiProvider === provider;
               return (
                 <button key={provider} onClick={() => setLocalSettings({ ...localSettings, aiProvider: provider })}
-                  className="rounded-xl px-3 py-2.5 text-left transition-all"
+                  className="rounded-xl px-3 py-2.5 text-left transition-colors"
                   style={{ background: active ? '#243F83' : 'color-mix(in srgb, var(--card), black 8%)', color: active ? '#FFFDF7' : 'var(--onSurface)', border: `1px solid ${active ? '#243F83' : 'var(--outlineVariant)'}` }}>
                   <span className="block text-xs font-bold">{AI_PROVIDERS[provider]}</span>
                   <span className="block text-[10px] opacity-75">{provider === 'groq' ? 'Fast · recommended' : 'Fallback'}</span>
@@ -114,7 +131,7 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
           <div className="flex flex-wrap gap-2">
             {Object.entries(localSettings.aiProvider === 'groq' ? GROQ_MODELS : GEMINI_MODELS).map(([id, label]) => {
               const active = (localSettings.aiProvider === 'groq' ? localSettings.groqModel : localSettings.geminiModel) === id;
-              return <button key={id} onClick={() => setModel(id)} className="flex-1 py-2 px-2 rounded-xl text-xs transition-all" style={{ background: active ? '#243F83' : 'color-mix(in srgb, var(--card), black 8%)', color: active ? '#FFFDF7' : 'var(--onSurfaceVariant)', border: `1px solid ${active ? '#243F83' : 'var(--outlineVariant)'}` }}>{label}</button>;
+              return <button key={id} onClick={() => setModel(id)} className="flex-1 py-2 px-2 rounded-xl text-xs transition-colors" style={{ background: active ? '#243F83' : 'color-mix(in srgb, var(--card), black 8%)', color: active ? '#FFFDF7' : 'var(--onSurfaceVariant)', border: `1px solid ${active ? '#243F83' : 'var(--outlineVariant)'}` }}>{label}</button>;
             })}
           </div>
         </section>
@@ -124,17 +141,6 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
             onChange={e => setKey(fallbackProvider, e.target.value)} placeholder={fallbackProvider === 'groq' ? 'gsk_...' : 'AIza...'}
             className="w-full px-3 py-2.5 text-sm focus:outline-none rounded-xl" style={inputStyle} />
           <p className="text-[10px] mt-1.5" style={{ color: 'var(--onSurfaceVariant)' }}>Optional, but recommended. Used only when the primary provider fails.</p>
-        </section>
-        <section>
-          <label className={sectionLabel} style={{ color: 'var(--onSurfaceVariant)' }}>Cloud sync</label>
-          <div className="rounded-2xl p-4 space-y-3" style={{ background: 'color-mix(in srgb, var(--card), black 8%)', border: '1px solid var(--outlineVariant)' }}>
-            <div className="flex items-center justify-between gap-3"><span className="text-xs" style={{ color: 'var(--onSurfaceVariant)' }}>Status</span><span className="text-xs text-right break-all" style={{ color: syncStatus.startsWith('OK') ? 'var(--accent)' : syncError ? 'var(--error)' : 'var(--onSurfaceVariant)' }}>{syncError || syncStatus || 'Not connected'}</span></div>
-            {user && <div className="flex items-center justify-between gap-3"><span className="text-xs" style={{ color: 'var(--onSurfaceVariant)' }}>Account</span><span className="text-xs truncate" style={{ color: 'var(--onSurface)' }}>{user.email}</span></div>}
-            <div className="flex items-center gap-2">
-              <button onClick={onSync} className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl" style={{ background: '#243F83', color: '#FFFDF7' }}><RefreshCw className="w-3.5 h-3.5" />Sync now</button>
-              {user ? <button onClick={handleSignOut} disabled={signingOut} className="px-4 py-2.5 text-xs rounded-xl disabled:opacity-50" style={{ border: '1px solid var(--outlineVariant)', color: 'var(--onSurfaceVariant)' }}><LogOut className="w-3.5 h-3.5 inline mr-1" />Sign out</button> : <button onClick={onAuthChange} className="px-4 py-2.5 text-xs rounded-xl" style={{ border: '1px solid var(--outlineVariant)', color: 'var(--ink-blue)' }}><User className="w-3.5 h-3.5 inline mr-1" />Sign in</button>}
-            </div>
-          </div>
         </section>
         <section>
           <label className={sectionLabel} style={{ color: 'var(--onSurfaceVariant)' }}>Updates</label>

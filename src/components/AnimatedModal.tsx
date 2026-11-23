@@ -27,14 +27,14 @@ export const AnimatedModal = ({ isOpen, children, className = '', style = {} }: 
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm ${
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${
         isOpen ? 'animate-backdrop-enter' : 'animate-backdrop-exit'
       }`}
-      style={{ backgroundColor: 'color-mix(in srgb, var(--background, #202225) 80%, transparent)' }}
+      style={{ backgroundColor: 'color-mix(in srgb, var(--background, #202225) 88%, transparent)' }}
       onAnimationEnd={onAnimationEnd}
     >
       <div
-        className={`w-full shadow-2xl ${className} ${
+        className={`w-full ${className} ${
           isOpen ? 'animate-modal-enter' : 'animate-modal-exit'
         }`}
         style={style}

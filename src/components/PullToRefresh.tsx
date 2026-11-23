@@ -58,7 +58,7 @@ export const PullToRefresh = ({ onRefresh, children }: PullToRefreshProps) => {
       className="flex flex-1 flex-col"
     >
       <div
-        className="flex items-center justify-center overflow-hidden transition-all duration-300"
+        className="flex items-center justify-center overflow-hidden"
         style={{ height: pullDistance > 0 || refreshing ? `${refreshing ? 40 : pullDistance}px` : '0px' }}
       >
         {refreshing ? (

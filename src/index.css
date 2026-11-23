@@ -103,7 +103,6 @@
   background: var(--card, #FFFDF7);
   border: 1px solid var(--outlineVariant, #D7CEB9);
   border-radius: 1rem;
-  box-shadow: 0 3px 12px rgba(52, 54, 57, .05), 0 1px 2px rgba(52, 54, 57, .04);
 }
 
 .coastal-kicker {

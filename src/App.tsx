@@ -15,7 +15,7 @@ import { isAndroid } from './lib/platform';
 import type { User } from '@supabase/supabase-js';
 import { PullToRefresh } from './components/PullToRefresh';
 import { SectionTitle, Ornament } from './components/decor';
-import { KitchenNotes } from './components/KitchenNotes';
+import { StatsSummary } from './components/StatsSummary';
 import { StatisticsView } from './components/StatisticsView';
 import { AndroidPreview } from './components/AndroidPreview';
 import { DEFAULT_SETTINGS } from './lib/defaults';
@@ -243,8 +243,8 @@ function App() {
       }) as CSSProperties;
 
   return (
-    <div style={{ ...containerStyle, backgroundColor: useM3 ? 'var(--background)' : 'var(--bg, var(--background))', color: useM3 ? 'var(--onBackground)' : 'var(--font, var(--onBackground))', fontFamily: "'Epilogue', sans-serif" }} className="coastal-app min-h-screen transition-colors duration-300">
-      <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 pt-6 sm:pt-4 pb-24 md:pb-8 flex min-h-screen flex-col">
+    <div style={{ ...containerStyle, backgroundColor: useM3 ? 'var(--background)' : 'var(--bg, var(--background))', color: useM3 ? 'var(--onBackground)' : 'var(--font, var(--onBackground))', fontFamily: "'Epilogue', sans-serif" }} className="coastal-app min-h-screen">
+      <div className={`max-w-6xl mx-auto w-full px-4 sm:px-6 pt-6 sm:pt-4 pb-24 md:pb-8 flex min-h-screen flex-col`}>
         <PullToRefresh onRefresh={handleRefresh}>
         <Header
           onOpenSettings={() => setIsSettingsOpen(true)}
@@ -259,6 +259,12 @@ function App() {
           onOpenStatistics={() => setView('statistics')}
           onGoDashboard={() => setView('dashboard')}
         />
+
+        {view === 'dashboard' && (
+          <section className="md:hidden mt-5 shrink-0">
+            <LogInput onLog={addEntry} ai={settings} />
+          </section>
+        )}
 
         {view === 'dashboard' ? (
         <main className="mt-5 flex-1 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_21rem] gap-5 md:gap-6 lg:gap-7 items-start pb-4 md:pb-2">
@@ -292,7 +298,11 @@ function App() {
               />
               <MacroDashboard entries={todaysEntries} targets={settings.targets} />
             </section>
-            <KitchenNotes />
+            <StatsSummary
+              entries={entries}
+              targets={settings.targets}
+              dayStartHour={settings.dayStartHour}
+            />
           </aside>
         </main>
         ) : (
@@ -341,12 +351,6 @@ function App() {
         onClose={() => setIsAuthOpen(false)}
         onAuthChange={handleAuthChange}
       />
-
-      {view === 'dashboard' && (
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-40 p-3" style={{ backgroundColor: 'color-mix(in srgb, var(--bg, var(--background)) 96%, transparent)', borderTop: '1px solid var(--outlineVariant)' }}>
-        <LogInput onLog={addEntry} ai={settings} />
-      </div>
-      )}
 
       {import.meta.env.DEV && <AndroidPreview />}
     </div>

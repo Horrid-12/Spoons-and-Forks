@@ -13,12 +13,7 @@ const SEAFOAM = '#6F7890';
 const MacroBar = ({ label, current, target, unit, color, textColor }: {
   label: string; current: number; target: number; unit: string; color: string; textColor?: string;
 }) => {
-  const [animated, setAnimated] = useState(0);
   const percentage = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
-  useEffect(() => {
-    const timer = setTimeout(() => setAnimated(percentage), 60);
-    return () => clearTimeout(timer);
-  }, [percentage]);
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2 mb-1">
@@ -29,7 +24,7 @@ const MacroBar = ({ label, current, target, unit, color, textColor }: {
         </span>
       </div>
       <div className="h-1.5 w-full rounded-full overflow-hidden" style={{ background: 'color-mix(in srgb, var(--card), black 16%)' }}>
-        <div className="h-full rounded-full transition-all duration-500 ease-out" style={{ width: `${animated}%`, background: color }} />
+        <div className="h-full rounded-full" style={{ width: `${percentage}%`, background: color }} />
       </div>
     </div>
   );
