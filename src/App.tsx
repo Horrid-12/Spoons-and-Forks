@@ -44,7 +44,13 @@ function App() {
   const mergeSettings = useCallback((remote: typeof settings) => {
     const cur = settingsRef.current;
     if (!remote || !cur) return;
-    const merged = { ...remote, accentColor: cur.accentColor, bgColor: cur.bgColor, cardColor: cur.cardColor, fontColor: cur.fontColor, themeMode: cur.themeMode };
+    const merged = {
+      ...remote,
+      accentColor: cur.accentColor, bgColor: cur.bgColor, cardColor: cur.cardColor, fontColor: cur.fontColor,
+      darkAccentColor: cur.darkAccentColor, darkBgColor: cur.darkBgColor,
+      darkCardColor: cur.darkCardColor, darkFontColor: cur.darkFontColor,
+      themeMode: cur.themeMode,
+    };
     // Local keys and provider choice win; remote settings fill in what is missing.
     Object.assign(merged, normalizeAiSettings({
       aiProvider: remote.aiProvider ?? cur.aiProvider,

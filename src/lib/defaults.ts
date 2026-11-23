@@ -1,5 +1,6 @@
 import type { Settings, MacroTargets } from '../types';
 import { DEFAULT_GEMINI_MODEL, DEFAULT_GROQ_MODEL } from './ai';
+import { deriveDarkPalette } from './theme';
 
 export const DEFAULT_TARGETS: MacroTargets = {
   calories: 2500,
@@ -18,6 +19,13 @@ export const COASTAL_PALETTE = {
   line: '#D7CEB9',
 };
 
+const DARK_PALETTE = deriveDarkPalette({
+  accentColor: COASTAL_PALETTE.accent,
+  bgColor: COASTAL_PALETTE.background,
+  cardColor: COASTAL_PALETTE.card,
+  fontColor: COASTAL_PALETTE.ink,
+});
+
 export const DEFAULT_SETTINGS: Settings = {
   accentColor: COASTAL_PALETTE.accent,
   bgColor: COASTAL_PALETTE.background,
@@ -32,4 +40,5 @@ export const DEFAULT_SETTINGS: Settings = {
   targets: DEFAULT_TARGETS,
   useSystemTheme: false,
   themeMode: 'light',
+  ...DARK_PALETTE,
 };

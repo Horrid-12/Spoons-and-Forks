@@ -31,4 +31,8 @@ export interface Settings {
   targets: MacroTargets;
   useSystemTheme: boolean;
   themeMode: 'light' | 'dark';
+  darkAccentColor: string;
+  darkBgColor: string;
+  darkCardColor: string;
+  darkFontColor: string;
 }

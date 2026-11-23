@@ -2,12 +2,12 @@ import Database from '@tauri-apps/plugin-sql';
 import type { FoodEntry, Settings, MacroTargets } from '../types';
 import { supabase } from './supabaseClient';
 import {
-  DEFAULT_GEMINI_MODEL,
-  DEFAULT_GROQ_MODEL,
   normalizeAiSettings,
   normalizeGeminiModel,
   normalizeGroqModel,
 } from './ai';
+import { DEFAULT_SETTINGS } from './defaults';
+import { deriveDarkPalette } from './theme';
 
 const DB_URL = 'sqlite:spoons-and-forks.db';
 
@@ -49,21 +49,7 @@ async function migrate(db: Database): Promise<void> {
   `);
 }
 
-const SETTINGS_DEFAULTS: Settings = {
-  accentColor: '#78952D',
-  bgColor: '#FFFFFF',
-  cardColor: '#FFFDF7',
-  fontColor: '#25345B',
-  dayStartHour: 5,
-  aiProvider: 'groq',
-  groqApiKey: '',
-  groqModel: DEFAULT_GROQ_MODEL,
-  geminiApiKey: '',
-  geminiModel: DEFAULT_GEMINI_MODEL,
-  targets: { calories: 2500, protein: 150, carbs: 300, fat: 80 },
-  useSystemTheme: false,
-  themeMode: 'light',
-};
+const SETTINGS_DEFAULTS: Settings = DEFAULT_SETTINGS;
 
 const LEGACY_PALETTE = {
   accentColor: '#5865F2',
@@ -106,9 +92,19 @@ export async function loadSettings(): Promise<Settings> {
       ...normalizeAiSettings(obj as Partial<Settings>),
     } as Settings;
 
+    // Older installs have no dark palette stored; seed one from their light colours.
+    const seed = deriveDarkPalette(resolved);
+    const complete: Settings = {
+      ...resolved,
+      darkAccentColor: typeof obj.darkAccentColor === 'string' ? obj.darkAccentColor : seed.darkAccentColor,
+      darkBgColor: typeof obj.darkBgColor === 'string' ? obj.darkBgColor : seed.darkBgColor,
+      darkCardColor: typeof obj.darkCardColor === 'string' ? obj.darkCardColor : seed.darkCardColor,
+      darkFontColor: typeof obj.darkFontColor === 'string' ? obj.darkFontColor : seed.darkFontColor,
+    };
+
     // Move users on the untouched original palette to the new look, but retain custom palettes.
-    if (legacyPaletteIsUntouched) await saveSettingsRaw(db, resolved);
-    return resolved;
+    if (legacyPaletteIsUntouched) await saveSettingsRaw(db, complete);
+    return complete;
   });
 }
 
@@ -127,6 +123,10 @@ async function saveSettingsRaw(db: Database, s: Settings): Promise<void> {
     ['targets', s.targets],
     ['useSystemTheme', s.useSystemTheme],
     ['themeMode', s.themeMode === 'dark' ? 'dark' : 'light'],
+    ['darkAccentColor', s.darkAccentColor],
+    ['darkBgColor', s.darkBgColor],
+    ['darkCardColor', s.darkCardColor],
+    ['darkFontColor', s.darkFontColor],
   ];
   for (const [k, v] of pairs) {
     await db.execute(
@@ -400,9 +400,14 @@ export async function pullSettingsFromSupabase(): Promise<Settings | null> {
     if (!data) return null;
     console.log('[sync] Settings pulled from Supabase:', data.settings);
     const remote = data.settings as Settings;
+    const seed = deriveDarkPalette({ ...DEFAULT_SETTINGS, ...remote });
     return {
       ...remote,
       themeMode: remote.themeMode === 'dark' ? 'dark' : 'light',
+      darkAccentColor: remote.darkAccentColor || seed.darkAccentColor,
+      darkBgColor: remote.darkBgColor || seed.darkBgColor,
+      darkCardColor: remote.darkCardColor || seed.darkCardColor,
+      darkFontColor: remote.darkFontColor || seed.darkFontColor,
       ...normalizeAiSettings(remote),
     };
   } catch (e) {

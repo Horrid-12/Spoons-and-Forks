@@ -2,6 +2,14 @@ import type { Settings } from '../types';
 
 export type ThemeMode = 'light' | 'dark';
 
+export type PaletteColors = Pick<Settings, 'accentColor' | 'bgColor' | 'cardColor' | 'fontColor'>;
+export type DarkPalette = {
+  darkAccentColor: string;
+  darkBgColor: string;
+  darkCardColor: string;
+  darkFontColor: string;
+};
+
 type RGB = [number, number, number];
 
 const parseHex = (hex: string): RGB => {
@@ -29,84 +37,79 @@ const isLight = (hex: string): boolean => {
 };
 
 /**
- * Build the CSS custom properties for a theme.
- *
- * Dark mode is derived from the user's current palette rather than replacing it:
- * paper/card are blended into deep navy, ink becomes light, and citrus/olive are
- * brightened so the same coastal identity stays legible on a dark background.
+ * Seed a dark palette from the light one: paper/card blend into deep navy,
+ * ink becomes light, and citrus is brightened. Saved once, then editable
+ * independently so the colour pickers always show what is on screen.
  */
-export function getThemeVars(settings: Settings): Record<string, string> {
-  const light = {
-    '--bg': settings.bgColor,
-    '--background': settings.bgColor,
-    '--paper': settings.bgColor,
-    '--card': settings.cardColor,
-    '--surface': settings.cardColor,
-    '--font': settings.fontColor,
-    '--onBackground': settings.fontColor,
-    '--onSurface': settings.fontColor,
-    '--primary': '#243F83',
-    '--ink-blue': '#243F83',
-    '--onPrimary': '#FFFDF7',
-    '--ivory': '#FFFDF7',
-    '--accent': settings.accentColor,
-    '--citrus': '#A9C448',
-    '--secondary': '#78952D',
-    '--muted': '#6F7890',
-    '--onSurfaceVariant': '#6F7890',
-    '--outlineVariant': '#D7CEB9',
-    '--secondaryContainer': '#E8EEDB',
-    '--onSecondaryContainer': '#43551E',
-    '--primaryContainer': '#E5EAF5',
-    '--plate': '#F2E8CF',
-    '--pattern-a': '#243F83',
-    '--pattern-b': '#FFFDF7',
-    '--raised': `color-mix(in srgb, ${settings.cardColor}, black 8%)`,
-    '--stripe': `color-mix(in srgb, ${settings.cardColor}, ${settings.bgColor} 55%)`,
-    '--surfaceContainerLowest': blend(settings.cardColor, '#000000', 0.94),
-    '--surfaceContainerLow': blend(settings.cardColor, settings.bgColor, 0.13),
-    '--surfaceContainerHigh': blend(settings.cardColor, settings.bgColor, 0.25),
-    '--surfaceContainerHighest': blend(settings.cardColor, settings.bgColor, 0.4),
-  };
-
-  if (settings.themeMode !== 'dark') return light;
-
-  const bg = blend(settings.bgColor, '#101827', 0.12);
-  const card = blend(settings.cardColor, '#1A2540', 0.18);
-  const ink = isLight(settings.fontColor) ? settings.fontColor : blend(settings.fontColor, '#F3F1E4', 0.14);
-  const citrus = isLight(settings.accentColor) ? settings.accentColor : blend(settings.accentColor, '#C4E36B', 0.38);
-
+export function deriveDarkPalette(light: PaletteColors): DarkPalette {
   return {
-    ...light,
-    '--bg': bg,
-    '--background': bg,
-    '--paper': bg,
-    '--card': card,
-    '--surface': card,
-    '--font': ink,
-    '--onBackground': ink,
-    '--onSurface': ink,
-    '--primary': '#8FA9E8',
-    '--ink-blue': '#8FA9E8',
-    '--onPrimary': '#101827',
-    '--ivory': '#E8EDF7',
-    '--accent': citrus,
-    '--citrus': citrus,
-    '--secondary': citrus,
-    '--muted': '#AFB8CC',
-    '--onSurfaceVariant': '#AFB8CC',
-    '--outlineVariant': '#46516D',
-    '--secondaryContainer': '#33421F',
-    '--onSecondaryContainer': '#DCEBAF',
-    '--primaryContainer': '#2A3757',
-    '--plate': '#C9BFA7',
-    '--pattern-a': '#101827',
-    '--pattern-b': '#8FA9E8',
-    '--raised': `color-mix(in srgb, ${card}, white 8%)`,
-    '--stripe': `color-mix(in srgb, ${card}, white 6%)`,
-    '--surfaceContainerLowest': blend(card, '#000000', 0.55),
-    '--surfaceContainerLow': blend(card, bg, 0.35),
-    '--surfaceContainerHigh': blend(card, '#FFFFFF', 0.08),
-    '--surfaceContainerHighest': blend(card, '#FFFFFF', 0.14),
+    darkBgColor: blend(light.bgColor, '#101827', 0.12),
+    darkCardColor: blend(light.cardColor, '#1A2540', 0.18),
+    darkFontColor: isLight(light.fontColor) ? light.fontColor : blend(light.fontColor, '#F3F1E4', 0.14),
+    darkAccentColor: isLight(light.accentColor) ? light.accentColor : blend(light.accentColor, '#C4E36B', 0.38),
   };
+}
+
+/** Build the CSS custom properties for the active theme. */
+export function getThemeVars(settings: Settings): Record<string, string> {
+  const dark = settings.themeMode === 'dark';
+  const seeded = deriveDarkPalette(settings);
+  const palette: PaletteColors = dark
+    ? {
+        accentColor: settings.darkAccentColor || seeded.darkAccentColor,
+        bgColor: settings.darkBgColor || seeded.darkBgColor,
+        cardColor: settings.darkCardColor || seeded.darkCardColor,
+        fontColor: settings.darkFontColor || seeded.darkFontColor,
+      }
+    : {
+        accentColor: settings.accentColor,
+        bgColor: settings.bgColor,
+        cardColor: settings.cardColor,
+        fontColor: settings.fontColor,
+      };
+
+  const vars = {
+    '--bg': palette.bgColor,
+    '--background': palette.bgColor,
+    '--paper': palette.bgColor,
+    '--card': palette.cardColor,
+    '--surface': palette.cardColor,
+    '--font': palette.fontColor,
+    '--onBackground': palette.fontColor,
+    '--onSurface': palette.fontColor,
+    '--primary': dark ? '#8FA9E8' : '#243F83',
+    '--ink-blue': dark ? '#8FA9E8' : '#243F83',
+    '--onPrimary': dark ? '#101827' : '#FFFDF7',
+    '--ivory': dark ? '#E8EDF7' : '#FFFDF7',
+    '--accent': palette.accentColor,
+    '--citrus': palette.accentColor,
+    '--secondary': palette.accentColor,
+    '--muted': dark ? '#AFB8CC' : '#6F7890',
+    '--onSurfaceVariant': dark ? '#AFB8CC' : '#6F7890',
+    '--outlineVariant': dark ? '#46516D' : '#D7CEB9',
+    '--secondaryContainer': dark ? '#33421F' : '#E8EEDB',
+    '--onSecondaryContainer': dark ? '#DCEBAF' : '#43551E',
+    '--primaryContainer': dark ? '#2A3757' : '#E5EAF5',
+    '--plate': dark ? '#C9BFA7' : '#F2E8CF',
+    '--pattern-a': dark ? '#101827' : '#243F83',
+    '--pattern-b': dark ? '#8FA9E8' : '#FFFDF7',
+    '--raised': dark
+      ? `color-mix(in srgb, ${palette.cardColor}, white 8%)`
+      : `color-mix(in srgb, ${palette.cardColor}, black 8%)`,
+    '--stripe': dark
+      ? `color-mix(in srgb, ${palette.cardColor}, white 6%)`
+      : `color-mix(in srgb, ${palette.cardColor}, ${palette.bgColor} 55%)`,
+    '--surfaceContainerLowest': blend(palette.cardColor, '#000000', dark ? 0.55 : 0.94),
+    '--surfaceContainerLow': dark
+      ? blend(palette.cardColor, palette.bgColor, 0.35)
+      : blend(palette.cardColor, palette.bgColor, 0.13),
+    '--surfaceContainerHigh': dark
+      ? blend(palette.cardColor, '#FFFFFF', 0.08)
+      : blend(palette.cardColor, palette.bgColor, 0.25),
+    '--surfaceContainerHighest': dark
+      ? blend(palette.cardColor, '#FFFFFF', 0.14)
+      : blend(palette.cardColor, palette.bgColor, 0.4),
+  };
+
+  return vars;
 }

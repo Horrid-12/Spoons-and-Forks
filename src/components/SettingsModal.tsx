@@ -5,7 +5,8 @@ import { check } from '@tauri-apps/plugin-updater';
 import { Settings, type AiProvider } from '../types';
 import { AI_PROVIDERS, GEMINI_MODELS, GROQ_MODELS, normalizeAiSettings } from '../lib/ai';
 import { isAndroid } from '../lib/platform';
-import type { ThemeMode } from '../lib/theme';
+import { deriveDarkPalette, type ThemeMode } from '../lib/theme';
+import { DEFAULT_SETTINGS } from '../lib/defaults';
 import { supabase } from '../lib/supabaseClient';
 import type { User as UserType } from '@supabase/supabase-js';
 import { Ornament, CitrusIcon } from './decor';
@@ -64,7 +65,28 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
     } catch (e) { setUpdateError(e instanceof Error ? e.message : 'Update check failed'); }
     finally { setUpdating(false); }
   };
-  const handleResetToDefaults = () => setLocalSettings({ ...localSettings, accentColor: '#78952D', bgColor: '#FFFFFF', cardColor: '#FFFDF7', fontColor: '#25345B' });
+  const handleResetToDefaults = () => setLocalSettings({
+    ...localSettings,
+    accentColor: DEFAULT_SETTINGS.accentColor,
+    bgColor: DEFAULT_SETTINGS.bgColor,
+    cardColor: DEFAULT_SETTINGS.cardColor,
+    fontColor: DEFAULT_SETTINGS.fontColor,
+    ...deriveDarkPalette(DEFAULT_SETTINGS),
+  });
+
+  const paletteKeys = settings.themeMode === 'dark'
+    ? [
+        ['Accent / citrus green', 'darkAccentColor'],
+        ['Paper background', 'darkBgColor'],
+        ['Card / ivory', 'darkCardColor'],
+        ['Ink / text', 'darkFontColor'],
+      ] as const
+    : [
+        ['Accent / citrus green', 'accentColor'],
+        ['Paper background', 'bgColor'],
+        ['Card / ivory', 'cardColor'],
+        ['Ink / text', 'fontColor'],
+      ] as const;
 
   const fallbackProvider: AiProvider = localSettings.aiProvider === 'groq' ? 'gemini' : 'groq';
   const setKey = (provider: AiProvider, value: string) => setLocalSettings(
@@ -172,12 +194,11 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
                     );
                   })}
                 </div>
-                <p className="text-[10px] mt-1.5" style={{ color: 'var(--onSurfaceVariant)' }}>Dark mode is a contrast inversion of these colours.</p>
+                <p className="text-[10px] mt-1.5" style={{ color: 'var(--onSurfaceVariant)' }}>Each mode keeps its own palette; edits apply to the mode shown.</p>
               </div>
-              <ColorRow label="Accent / citrus green" value={localSettings.accentColor} onChange={v => setLocalSettings({ ...localSettings, accentColor: v })} />
-              <ColorRow label="Paper background" value={localSettings.bgColor} onChange={v => setLocalSettings({ ...localSettings, bgColor: v })} />
-              <ColorRow label="Card / ivory" value={localSettings.cardColor} onChange={v => setLocalSettings({ ...localSettings, cardColor: v })} />
-              <ColorRow label="Ink / text" value={localSettings.fontColor} onChange={v => setLocalSettings({ ...localSettings, fontColor: v })} />
+              {paletteKeys.map(([label, key]) => (
+                <ColorRow key={key} label={label} value={localSettings[key]} onChange={v => setLocalSettings({ ...localSettings, [key]: v } as Settings)} />
+              ))}
             </div>
           </section>
         )}
