@@ -1,6 +1,5 @@
-import { Settings as SettingsIcon, Utensils, History, User, LogOut, BarChart3, NotebookPen } from 'lucide-react';
+import { Settings as SettingsIcon, Utensils, History, User, BarChart3, NotebookPen } from 'lucide-react';
 import { getReadableDay, getLogicalDayString } from '../lib/dayLogic';
-import { supabase } from '../lib/supabaseClient';
 import type { User as UserType } from '@supabase/supabase-js';
 import { CitrusIcon, CheckerStrip } from './decor';
 
@@ -20,10 +19,6 @@ interface HeaderProps {
 
 export const Header = ({ onOpenSettings, onOpenHistory, onOpenAuth, onUpdate, updateAvailable, updateVersion, user, dayStartHour, view, onOpenStatistics, onGoDashboard }: HeaderProps) => {
   const todayString = getLogicalDayString(Date.now(), dayStartHour);
-  const handleSignOut = async () => {
-    if (!window.confirm('Sign out?')) return;
-    await supabase.auth.signOut();
-  };
 
   const pages = [
     { label: 'Journal', onClick: onGoDashboard, Icon: NotebookPen, active: view === 'dashboard' },
@@ -38,9 +33,7 @@ export const Header = ({ onOpenSettings, onOpenHistory, onOpenAuth, onUpdate, up
     border: `1px solid ${active ? '#243F83' : 'var(--outlineVariant)'}`,
   });
 
-  const authButton = (extra: string) => user ? (
-    <button onClick={handleSignOut} className={`${extra} flex items-center justify-center`} style={pageStyle(false)} aria-label="Sign out" title="Sign out"><LogOut className="w-4 h-4" /></button>
-  ) : (
+  const signInButton = (extra: string) => (
     <button onClick={onOpenAuth} className={`${extra} flex items-center justify-center`} style={pageStyle(false)} aria-label="Sign in" title="Sign in"><User className="w-4 h-4" /></button>
   );
 
@@ -80,12 +73,9 @@ export const Header = ({ onOpenSettings, onOpenHistory, onOpenAuth, onUpdate, up
             </button>
           ))}
           {user ? (
-            <div className="flex items-center gap-2">
-              <span className="text-xs hidden lg:block" style={{ color: 'var(--onSurfaceVariant)' }}>{user.email}</span>
-              {authButton('w-9 h-9 rounded-lg')}
-            </div>
+            <span className="text-xs hidden lg:block mr-1" style={{ color: 'var(--onSurfaceVariant)' }}>{user.email}</span>
           ) : (
-            authButton('w-9 h-9 rounded-lg')
+            signInButton('w-9 h-9 rounded-lg')
           )}
         </div>
       </div>
@@ -104,8 +94,12 @@ export const Header = ({ onOpenSettings, onOpenHistory, onOpenAuth, onUpdate, up
             <Icon className="w-[18px] h-[18px]" />
           </button>
         ))}
-        <span className="w-px h-6 mx-0.5" style={{ backgroundColor: 'var(--outlineVariant)' }} aria-hidden="true" />
-        {authButton('w-10 h-10 rounded-xl')}
+        {!user && (
+          <>
+            <span className="w-px h-6 mx-0.5" style={{ backgroundColor: 'var(--outlineVariant)' }} aria-hidden="true" />
+            {signInButton('w-10 h-10 rounded-xl')}
+          </>
+        )}
       </div>
     </header>
   );
