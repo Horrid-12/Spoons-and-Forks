@@ -139,6 +139,15 @@ Meal parsing is configured inside the app under Settings:
   npx tauri android build
   ```
 
+### Android Layout Preview (Desktop)
+
+While the desktop app runs in dev mode, a small **Android view** pill sits in the bottom-right corner:
+
+- Renders the app in an iframe at a real phone viewport, so `md:`/`lg:` breakpoints, the mobile logging bar, and the statistics view respond exactly as they do on Android
+- Offers Pixel 7, Pixel 5, 360 dp, and Tablet presets, plus landscape, reload, and open-in-window controls
+- Is dev-only and stripped from production builds
+- Runs a second app instance, so the local database, sync session, and settings are shared with the desktop window
+
 <details>
 <summary>Windows PowerShell</summary>
 

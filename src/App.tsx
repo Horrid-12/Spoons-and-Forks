@@ -17,6 +17,7 @@ import { PullToRefresh } from './components/PullToRefresh';
 import { SectionTitle, Ornament } from './components/decor';
 import { KitchenNotes } from './components/KitchenNotes';
 import { StatisticsView } from './components/StatisticsView';
+import { AndroidPreview } from './components/AndroidPreview';
 import { DEFAULT_SETTINGS } from './lib/defaults';
 
 function App() {
@@ -346,6 +347,8 @@ function App() {
         <LogInput onLog={addEntry} ai={settings} />
       </div>
       )}
+
+      {import.meta.env.DEV && <AndroidPreview />}
     </div>
   );
 }
