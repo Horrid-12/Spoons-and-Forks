@@ -64,7 +64,7 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
     } catch (e) { setUpdateError(e instanceof Error ? e.message : 'Update check failed'); }
     finally { setUpdating(false); }
   };
-  const handleResetToDefaults = () => setLocalSettings({ ...localSettings, accentColor: '#78952D', bgColor: '#F5F0E5', cardColor: '#FFFDF7', fontColor: '#25345B' });
+  const handleResetToDefaults = () => setLocalSettings({ ...localSettings, accentColor: '#78952D', bgColor: '#FFFFFF', cardColor: '#FFFDF7', fontColor: '#25345B' });
 
   const fallbackProvider: AiProvider = localSettings.aiProvider === 'groq' ? 'gemini' : 'groq';
   const setKey = (provider: AiProvider, value: string) => setLocalSettings(
@@ -101,22 +101,6 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
             </div>
           </div>
         </section>
-        {!(isAndroid() && settings.useSystemTheme) && <section>
-          <label className={sectionLabel} style={{ color: 'var(--onSurfaceVariant)' }}>Appearance</label>
-          <div className="grid grid-cols-2 gap-2">
-            {([['light', Sun, 'Light'], ['dark', Moon, 'Dark']] as const).map(([mode, Icon, label]) => {
-              const active = settings.themeMode === mode;
-              return (
-                <button key={mode} onClick={() => onThemeChange(mode)} aria-pressed={active}
-                  className="flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold"
-                  style={{ background: active ? 'var(--primary)' : 'var(--raised)', color: active ? 'var(--onPrimary)' : 'var(--onSurface)', border: `1px solid ${active ? 'var(--primary)' : 'var(--outlineVariant)'}` }}>
-                  <Icon className="w-3.5 h-3.5" />{label}
-                </button>
-              );
-            })}
-          </div>
-          <p className="text-[10px] mt-1.5" style={{ color: 'var(--onSurfaceVariant)' }}>Dark mode inverts the palette while keeping your colours.</p>
-        </section>}
         <section>
           <label className={sectionLabel} style={{ color: 'var(--onSurfaceVariant)' }}>AI provider</label>
           <div className="grid grid-cols-2 gap-2">
@@ -174,6 +158,22 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
               <button onClick={handleResetToDefaults} className="text-[10px] uppercase tracking-wider font-bold px-3 py-1.5 rounded-lg" style={{ color: 'var(--ink-blue)', border: '1px solid var(--outlineVariant)' }}>Reset palette</button>
             </div>
             <div className="grid grid-cols-1 gap-4 p-4 rounded-2xl" style={{ background: 'var(--raised)', border: '1px solid var(--outlineVariant)' }}>
+              <div>
+                <span className="text-[10px] uppercase tracking-[.14em] font-bold" style={{ color: 'var(--onSurfaceVariant)' }}>Mode</span>
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  {([['light', Sun, 'Light'], ['dark', Moon, 'Dark']] as const).map(([mode, Icon, label]) => {
+                    const active = settings.themeMode === mode;
+                    return (
+                      <button key={mode} onClick={() => onThemeChange(mode)} aria-pressed={active}
+                        className="flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold"
+                        style={{ background: active ? 'var(--primary)' : 'var(--card)', color: active ? 'var(--onPrimary)' : 'var(--onSurface)', border: `1px solid ${active ? 'var(--primary)' : 'var(--outlineVariant)'}` }}>
+                        <Icon className="w-3.5 h-3.5" />{label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[10px] mt-1.5" style={{ color: 'var(--onSurfaceVariant)' }}>Dark mode is a contrast inversion of these colours.</p>
+              </div>
               <ColorRow label="Accent / citrus green" value={localSettings.accentColor} onChange={v => setLocalSettings({ ...localSettings, accentColor: v })} />
               <ColorRow label="Paper background" value={localSettings.bgColor} onChange={v => setLocalSettings({ ...localSettings, bgColor: v })} />
               <ColorRow label="Card / ivory" value={localSettings.cardColor} onChange={v => setLocalSettings({ ...localSettings, cardColor: v })} />

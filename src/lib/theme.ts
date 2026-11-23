@@ -38,6 +38,7 @@ const isLight = (hex: string): boolean => {
 export function getThemeVars(settings: Settings): Record<string, string> {
   const light = {
     '--bg': settings.bgColor,
+    '--background': settings.bgColor,
     '--paper': settings.bgColor,
     '--card': settings.cardColor,
     '--surface': settings.cardColor,
@@ -78,6 +79,7 @@ export function getThemeVars(settings: Settings): Record<string, string> {
   return {
     ...light,
     '--bg': bg,
+    '--background': bg,
     '--paper': bg,
     '--card': card,
     '--surface': card,

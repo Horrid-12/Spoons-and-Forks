@@ -51,7 +51,7 @@ async function migrate(db: Database): Promise<void> {
 
 const SETTINGS_DEFAULTS: Settings = {
   accentColor: '#78952D',
-  bgColor: '#F5F0E5',
+  bgColor: '#FFFFFF',
   cardColor: '#FFFDF7',
   fontColor: '#25345B',
   dayStartHour: 5,
@@ -74,7 +74,7 @@ const LEGACY_PALETTE = {
 
 const COASTAL_PALETTE = {
   accentColor: '#78952D',
-  bgColor: '#F5F0E5',
+  bgColor: '#FFFFFF',
   cardColor: '#FFFDF7',
   fontColor: '#25345B',
 };
@@ -100,6 +100,8 @@ export async function loadSettings(): Promise<Settings> {
       ...SETTINGS_DEFAULTS,
       ...obj,
       ...(legacyPaletteIsUntouched ? COASTAL_PALETTE : {}),
+      // Earlier coastal builds used parchment; the paper is now white.
+      ...(obj.bgColor === '#F5F0E5' ? { bgColor: '#FFFFFF' } : {}),
       targets: { ...SETTINGS_DEFAULTS.targets, ...(obj.targets as Partial<MacroTargets> | undefined) },
       ...normalizeAiSettings(obj as Partial<Settings>),
     } as Settings;

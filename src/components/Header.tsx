@@ -1,7 +1,6 @@
-import { Settings as SettingsIcon, Utensils, History, User, BarChart3, NotebookPen, Moon, Sun } from 'lucide-react';
+import { Settings as SettingsIcon, Utensils, History, User, BarChart3, NotebookPen } from 'lucide-react';
 import { getReadableDay, getLogicalDayString } from '../lib/dayLogic';
 import type { User as UserType } from '@supabase/supabase-js';
-import type { ThemeMode } from '../lib/theme';
 import { CitrusIcon, CheckerStrip } from './decor';
 
 interface HeaderProps {
@@ -12,15 +11,13 @@ interface HeaderProps {
   updateAvailable: boolean;
   updateVersion: string;
   user: UserType | null;
-  themeMode: ThemeMode;
-  onToggleTheme: () => void;
   dayStartHour: number;
   view: 'dashboard' | 'statistics';
   onOpenStatistics: () => void;
   onGoDashboard: () => void;
 }
 
-export const Header = ({ onOpenSettings, onOpenHistory, onOpenAuth, onUpdate, updateAvailable, updateVersion, user, themeMode, onToggleTheme, dayStartHour, view, onOpenStatistics, onGoDashboard }: HeaderProps) => {
+export const Header = ({ onOpenSettings, onOpenHistory, onOpenAuth, onUpdate, updateAvailable, updateVersion, user, dayStartHour, view, onOpenStatistics, onGoDashboard }: HeaderProps) => {
   const todayString = getLogicalDayString(Date.now(), dayStartHour);
 
   const pages = [
@@ -61,12 +58,6 @@ export const Header = ({ onOpenSettings, onOpenHistory, onOpenAuth, onUpdate, up
               Update
             </button>
           )}
-          <button onClick={onToggleTheme} className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
-            style={pageStyle(false)}
-            aria-label={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            title={themeMode === 'dark' ? 'Light mode' : 'Dark mode'}>
-            {themeMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
         </div>
         {/* Desktop controls */}
         <div className="hidden md:flex items-center gap-2">

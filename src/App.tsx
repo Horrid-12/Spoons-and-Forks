@@ -230,13 +230,9 @@ function App() {
     setSettings(prev => prev ? { ...prev, themeMode: mode } : prev);
   }, [setSettings]);
 
-  const toggleTheme = useCallback(() => {
-    setSettings(prev => prev ? { ...prev, themeMode: prev.themeMode === 'dark' ? 'light' : 'dark' } : prev);
-  }, [setSettings]);
-
   if (settingsLoading || logLoading || !settings || (isAndroid() && settings.useSystemTheme && !m3Ready)) {
     return (
-      <div className="min-h-screen flex items-center justify-center font-mono text-[10px] uppercase tracking-widest" style={{ backgroundColor: 'var(--bg, #F5F0E5)', color: 'var(--onBackground, #25345B)' }}>
+      <div className="min-h-screen flex items-center justify-center font-mono text-[10px] uppercase tracking-widest" style={{ backgroundColor: 'var(--bg, #FFFFFF)', color: 'var(--onBackground, #25345B)' }}>
         Getting the table ready...
       </div>
     );
@@ -257,8 +253,6 @@ function App() {
           updateAvailable={updateAvailable}
           updateVersion={updateVersion}
           user={user}
-          themeMode={settings.themeMode}
-          onToggleTheme={toggleTheme}
           dayStartHour={settings.dayStartHour}
           view={view}
           onOpenStatistics={() => setView('statistics')}

@@ -11,7 +11,7 @@ export const DEFAULT_TARGETS: MacroTargets = {
 export const COASTAL_PALETTE = {
   accent: '#78952D',
   blue: '#243F83',
-  background: '#F5F0E5',
+  background: '#FFFFFF',
   card: '#FFFDF7',
   ink: '#25345B',
   muted: '#6F7890',
