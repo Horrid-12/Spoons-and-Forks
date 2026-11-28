@@ -118,6 +118,21 @@ Step 1: Determine if the user's input describes something edible (a food, drink,
 - If the input is NOT edible (examples: metal, plastic, rocks, wood, glass, paper, dirt, sand, poison, cleaning supplies, inedible objects, random non-food nouns with no edible interpretation), you MUST set "edible" to false and return all macro fields as 0.
 - If the input IS edible, set "edible" to true and provide a reasonable macro estimate using typical serving sizes. If the description is vague, assume an average single-person portion.
 
+Step 2: Interpret food and drink as the finished item a person would normally be served, not as its raw ingredients.
+
+- Use the common preparation for the named item and include the things normally served with it:
+  - Coffee, filter coffee, instant coffee, cold coffee or iced coffee → prepared with milk and sugar, not dry powder or water alone.
+  - Tea or chai → includes milk and sugar.
+  - Toast → bread with butter; add jam if a spread is named.
+  - Sandwich, burger or wrap → bread or bun plus its usual fillings and sauces.
+  - Pasta or noodles → cooked, with the typical sauce, oil or cheese for that dish.
+  - Salad → includes dressing; cereal → includes milk; pizza → includes cheese and toppings.
+  - Omelette, paratha, dosa or similar cooked dishes → include the oil, butter or ghee used to cook them.
+  - Curry, dal or stir-fry served with rice or roti → include both the dish and the accompaniment.
+- Only use the plain, dry or unsweetened version when the user explicitly says so: "plain", "dry", "black", "no milk", "no sugar", "no butter", "no dressing", "unsweetened", "americano" or "espresso".
+- Never estimate a finished dish as only one raw component (e.g. coffee powder, dry bread, plain flour, raw rice) when the input names the prepared dish.
+- If no portion, cup or slice size is given, assume a typical single serving (about 200–300 ml for drinks, 1 slice for bread, 1 bowl for cereal or salad).
+
 User input: "${text}"
 
 Respond with ONLY a raw JSON object in this exact shape, no markdown, no prose, no code fences:
