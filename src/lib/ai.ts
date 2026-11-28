@@ -8,14 +8,23 @@ export const AI_PROVIDERS: Record<AiProvider, string> = {
   gemini: 'Gemini',
 };
 
-/** Fast, production Groq text models (verified against console.groq.com/docs/models). */
+/**
+ * Groq text models available on the standard developer plan.
+ * The Llama 3.x IDs are now enterprise-only and return 404 for normal keys.
+ */
 export const GROQ_MODELS: Record<string, string> = {
-  'llama-3.1-8b-instant': 'Llama 3.1 8B · fastest',
-  'llama-3.3-70b-versatile': 'Llama 3.3 70B · balanced',
-  'openai/gpt-oss-120b': 'GPT-OSS 120B · detailed',
+  'openai/gpt-oss-20b': 'GPT-OSS 20B · fastest',
+  'openai/gpt-oss-120b': 'GPT-OSS 120B · balanced',
+  'qwen/qwen3.8-27b': 'Qwen3.8 27B · detailed',
 };
 
-export const DEFAULT_GROQ_MODEL = 'llama-3.1-8b-instant';
+export const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b';
+
+/** Retired Groq IDs still stored in local settings or Supabase. */
+const LEGACY_GROQ_MODELS: Record<string, string> = {
+  'llama-3.1-8b-instant': 'openai/gpt-oss-20b',
+  'llama-3.3-70b-versatile': 'openai/gpt-oss-120b',
+};
 
 /** Gemini models currently offered in Settings. */
 export const GEMINI_MODELS: Record<string, string> = {
@@ -34,6 +43,7 @@ const LEGACY_GEMINI_MODELS: Record<string, string> = {
 
 export const normalizeGroqModel = (model: string | null | undefined): string => {
   if (model && model in GROQ_MODELS) return model;
+  if (model && model in LEGACY_GROQ_MODELS) return LEGACY_GROQ_MODELS[model];
   return DEFAULT_GROQ_MODEL;
 };
 
@@ -75,6 +85,13 @@ class AiHttpError extends Error {
   constructor(readonly provider: AiProvider, readonly status: number, detail: string, retryAfterMs = 0) {
     super(`${AI_PROVIDERS[provider]} API ${status}: ${detail}`);
     this.retryAfterMs = retryAfterMs;
+  }
+}
+
+/** A 200 response with no usable content: skip this model, keep the fallbacks. */
+class AiEmptyResponseError extends Error {
+  constructor(readonly provider: AiProvider) {
+    super(`Empty response from ${AI_PROVIDERS[provider]} API`);
   }
 }
 
@@ -133,7 +150,10 @@ const requestText = async ({ provider, model, apiKey }: AiTarget, prompt: string
           model,
           messages: [{ role: 'user', content: prompt }],
           temperature: 0,
-          max_completion_tokens: 200,
+          // GPT-OSS spends tokens on hidden reasoning first; leave enough room
+          // for the JSON answer so the content field is never empty.
+          max_completion_tokens: model.includes('gpt-oss') ? 800 : 600,
+          ...(model.includes('gpt-oss') ? { reasoning_effort: 'low' } : {}),
         }),
         signal: controller.signal,
       });
@@ -143,7 +163,7 @@ const requestText = async ({ provider, model, apiKey }: AiTarget, prompt: string
       }
       const data = await response.json();
       textOut = data?.choices?.[0]?.message?.content;
-      if (!textOut) throw new Error('Empty response from Groq API');
+      if (!textOut) throw new AiEmptyResponseError(provider);
     } else {
       response = await fetch(`${GEMINI_API_URL_BASE}/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
         method: 'POST',
@@ -157,7 +177,7 @@ const requestText = async ({ provider, model, apiKey }: AiTarget, prompt: string
       }
       const data = await response.json();
       textOut = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!textOut) throw new Error('Empty response from Gemini API');
+      if (!textOut) throw new AiEmptyResponseError(provider);
     }
     return textOut;
   } finally {
@@ -260,6 +280,10 @@ export const parseFoodWithAI = async (
           if (error instanceof AiHttpError && (error.status === 400 || error.status === 404)) {
             lastFailure = error.message;
             break; // Model-level problem: try another model with the same key.
+          }
+          if (error instanceof AiEmptyResponseError) {
+            lastFailure = error.message;
+            break; // Model returned nothing: try another model, then the fallback provider.
           }
           if (!(error instanceof AiHttpError) && !isTransient(error)) throw error;
 
