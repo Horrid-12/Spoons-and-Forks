@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Trash2, Pencil, Check, X } from 'lucide-react';
 import { FoodEntry } from '../types';
+import { groupEntriesByMeal } from '../lib/meal';
 import { EmptyPlate, Ornament } from './decor';
 
 interface TodaysLogProps { entries: FoodEntry[]; onDelete: (id: string) => void; onUpdate: (id: string, patch: Partial<FoodEntry>) => void; }
@@ -9,6 +10,7 @@ export const TodaysLog = ({ entries, onDelete, onUpdate }: TodaysLogProps) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
   const formatTime = (timestamp: number) => new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  const meals = useMemo(() => groupEntriesByMeal(entries), [entries]);
   const startEdit = (entry: FoodEntry) => { setEditingId(entry.id); setEditValue(String(entry.calories)); };
   const commitEdit = (id: string) => { onUpdate(id, { calories: Math.max(0, Math.round(Number(editValue) || 0)) }); setEditingId(null); };
   const cancelEdit = () => { setEditingId(null); setEditValue(''); };
@@ -34,39 +36,54 @@ export const TodaysLog = ({ entries, onDelete, onUpdate }: TodaysLogProps) => {
         </div>
       ) : (
         <div className="flex-1">
-          {entries.map((entry, index) => (
-            <div
-              key={entry.id}
-              className="grid grid-cols-12 gap-2 px-4 py-2 items-center text-sm border-b last:border-b-0 transition-colors"
-              style={{
-                borderColor: 'color-mix(in srgb, var(--outlineVariant) 55%, transparent)',
-                background: index % 2 === 0 ? 'var(--card)' : 'var(--stripe)',
-              }}
-            >
-              <div className="col-span-2 text-xs tabular-nums" style={{ color: 'var(--onSurfaceVariant)' }}>{formatTime(entry.timestamp)}</div>
-              <div className="col-span-6 sm:col-span-5 min-w-0 font-semibold leading-snug" style={{ color: 'var(--onSurface)' }}>
-                <span className="block truncate" title={entry.description}>{entry.description}</span>
+          {meals.map((meal, mealIndex) => (
+            <div key={meal.key}>
+              <div className="grid grid-cols-12 gap-2 px-4 py-1.5 items-center border-b" style={{ borderColor: 'color-mix(in srgb, var(--outlineVariant) 65%, transparent)', background: 'color-mix(in srgb, var(--card), black 5%)' }}>
+                <div className="col-span-2 text-[11px] font-semibold tabular-nums" style={{ color: 'var(--primary)' }}>{formatTime(meal.timestamp)}</div>
+                <div className="col-span-6 sm:col-span-5 text-[10px] uppercase tracking-[.12em] font-bold" style={{ color: 'var(--onSurfaceVariant)' }}>
+                  {meal.entries.length === 1 ? '1 item' : `${meal.entries.length} items`} · meal total
+                </div>
+                <div className="col-span-2 text-right text-xs font-bold tabular-nums" style={{ color: 'var(--primary)' }}>{meal.totals.calories}</div>
+                <div className="col-span-2 text-right text-[10px] hidden sm:block tabular-nums" style={{ color: 'var(--onSurfaceVariant)' }}>
+                  {meal.totals.protein}p · {meal.totals.carbs}c · {meal.totals.fat}f
+                </div>
+                <div className="col-span-2 sm:col-span-1" aria-hidden="true" />
               </div>
-              <div className="col-span-2 text-right font-bold tabular-nums" style={{ color: 'var(--primary)' }}>
-                {editingId === entry.id ? (
-                  <div className="flex items-center justify-end gap-1">
-                    <input type="number" value={editValue} onChange={e => setEditValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') commitEdit(entry.id); if (e.key === 'Escape') cancelEdit(); }} autoFocus className="w-14 px-1.5 py-0.5 text-xs text-right rounded-md focus:outline-none" style={{ background: 'color-mix(in srgb, var(--card), black 12%)', border: '1px solid var(--accent)', color: 'var(--onSurface)' }} />
-                    <button onClick={() => commitEdit(entry.id)} className="p-1" style={{ color: 'var(--accent)' }} aria-label="Save calories"><Check className="w-3.5 h-3.5" /></button>
-                    <button onClick={cancelEdit} className="p-1" style={{ color: 'var(--onSurfaceVariant)' }} aria-label="Cancel"><X className="w-3.5 h-3.5" /></button>
+              {meal.entries.map((entry, itemIndex) => (
+                <div
+                  key={entry.id}
+                  className="grid grid-cols-12 gap-2 px-4 py-2 items-center text-sm border-b last:border-b-0 transition-colors"
+                  style={{
+                    borderColor: 'color-mix(in srgb, var(--outlineVariant) 55%, transparent)',
+                    background: (mealIndex + itemIndex) % 2 === 0 ? 'var(--card)' : 'var(--stripe)',
+                  }}
+                >
+                  <div className="col-span-2 text-xs tabular-nums" style={{ color: 'var(--onSurfaceVariant)' }} aria-hidden="true" />
+                  <div className="col-span-6 sm:col-span-5 min-w-0 font-semibold leading-snug pl-2" style={{ color: 'var(--onSurface)' }}>
+                    <span className="block truncate" title={entry.description}>{entry.description}</span>
                   </div>
-                ) : (
-                  <button onClick={() => startEdit(entry)} className="inline-flex items-center justify-end gap-1 group" aria-label="Edit calories" title="Tap to edit calories">
-                    <span className="text-[13px] sm:text-sm">{entry.calories}</span>
-                    <Pencil className="w-3 h-3 opacity-30 group-hover:opacity-70 transition-opacity" />
-                  </button>
-                )}
-              </div>
-              <div className="col-span-2 text-right text-xs hidden sm:block tabular-nums" style={{ color: 'var(--onSurfaceVariant)' }}>
-                {entry.protein}<span style={{ color: 'var(--accent)' }}>p</span> · {entry.carbs}<span style={{ color: 'var(--citrus)' }}>c</span> · {entry.fat}<span style={{ color: 'var(--muted)' }}>f</span>
-              </div>
-              <div className="col-span-2 sm:col-span-1 flex justify-end">
-                <button onClick={() => onDelete(entry.id)} className="p-1.5 rounded-md transition-colors" style={{ color: 'var(--onSurfaceVariant)' }} aria-label="Delete entry"><Trash2 className="w-3.5 h-3.5" /></button>
-              </div>
+                  <div className="col-span-2 text-right font-bold tabular-nums" style={{ color: 'var(--primary)' }}>
+                    {editingId === entry.id ? (
+                      <div className="flex items-center justify-end gap-1">
+                        <input type="number" value={editValue} onChange={e => setEditValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') commitEdit(entry.id); if (e.key === 'Escape') cancelEdit(); }} autoFocus className="w-14 px-1.5 py-0.5 text-xs text-right rounded-md focus:outline-none" style={{ background: 'color-mix(in srgb, var(--card), black 12%)', border: '1px solid var(--accent)', color: 'var(--onSurface)' }} />
+                        <button onClick={() => commitEdit(entry.id)} className="p-1" style={{ color: 'var(--accent)' }} aria-label="Save calories"><Check className="w-3.5 h-3.5" /></button>
+                        <button onClick={cancelEdit} className="p-1" style={{ color: 'var(--onSurfaceVariant)' }} aria-label="Cancel"><X className="w-3.5 h-3.5" /></button>
+                      </div>
+                    ) : (
+                      <button onClick={() => startEdit(entry)} className="inline-flex items-center justify-end gap-1 group" aria-label="Edit calories" title="Tap to edit calories">
+                        <span className="text-[13px] sm:text-sm">{entry.calories}</span>
+                        <Pencil className="w-3 h-3 opacity-30 group-hover:opacity-70 transition-opacity" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="col-span-2 text-right text-xs hidden sm:block tabular-nums" style={{ color: 'var(--onSurfaceVariant)' }}>
+                    {entry.protein}<span style={{ color: 'var(--accent)' }}>p</span> · {entry.carbs}<span style={{ color: 'var(--citrus)' }}>c</span> · {entry.fat}<span style={{ color: 'var(--muted)' }}>f</span>
+                  </div>
+                  <div className="col-span-2 sm:col-span-1 flex justify-end">
+                    <button onClick={() => onDelete(entry.id)} className="p-1.5 rounded-md transition-colors" style={{ color: 'var(--onSurfaceVariant)' }} aria-label="Delete entry"><Trash2 className="w-3.5 h-3.5" /></button>
+                  </div>
+                </div>
+              ))}
             </div>
           ))}
         </div>

@@ -18,3 +18,51 @@ export const createMealEntries = (
   carbs: item.carbs,
   fat: item.fat,
 }));
+
+/** Entries logged within this many minutes of one another count as one meal. */
+export const MEAL_GAP_MINUTES = 30;
+
+export interface MealGroup {
+  key: string;
+  timestamp: number;
+  entries: FoodEntry[];
+  totals: { calories: number; protein: number; carbs: number; fat: number };
+}
+
+/**
+ * Group any entries — including ones logged before comma splitting existed —
+ * into meals by time proximity. Items from one submitted prompt share a
+ * timestamp, so they always land in the same group.
+ */
+export const groupEntriesByMeal = (
+  entries: FoodEntry[],
+  gapMinutes: number = MEAL_GAP_MINUTES,
+): MealGroup[] => {
+  const groups: MealGroup[] = [];
+  const gapMs = gapMinutes * 60_000;
+
+  for (const entry of [...entries].sort((a, b) => b.timestamp - a.timestamp)) {
+    const last = groups[groups.length - 1];
+    if (last && last.timestamp - entry.timestamp <= gapMs) {
+      last.entries.push(entry);
+      last.totals.calories += entry.calories;
+      last.totals.protein += entry.protein;
+      last.totals.carbs += entry.carbs;
+      last.totals.fat += entry.fat;
+    } else {
+      groups.push({
+        key: String(entry.timestamp),
+        timestamp: entry.timestamp,
+        entries: [entry],
+        totals: {
+          calories: entry.calories,
+          protein: entry.protein,
+          carbs: entry.carbs,
+          fat: entry.fat,
+        },
+      });
+    }
+  }
+
+  return groups;
+};
