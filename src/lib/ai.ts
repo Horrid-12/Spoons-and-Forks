@@ -103,6 +103,10 @@ const backoffMs = (attempt: number, retryAfterMs = 0): number => {
   return Math.max(jittered, Math.min(retryAfterMs, 8_000));
 };
 
+/** Every comma marks a new food item; the app splits before estimating. */
+export const splitMealItems = (text: string): string[] =>
+  text.split(',').map(part => part.trim()).filter(Boolean);
+
 /** One comma-separated food item from a single submitted meal. */
 export interface ParsedFoodItem {
   description: string;

@@ -149,6 +149,28 @@ async function saveSettingsRaw(db: Database, s: Settings): Promise<void> {
   }
 }
 
+export async function getMigrationFlag(key: string): Promise<boolean> {
+  return withDbLock(async () => {
+    const db = await getDb();
+    const rows = await db.select<{ value: string }[]>(
+      `SELECT value FROM settings WHERE key = $1`, [key]
+    );
+    if (rows.length === 0) return false;
+    try { return JSON.parse(rows[0].value) === true; } catch { return false; }
+  });
+}
+
+export async function setMigrationFlag(key: string): Promise<void> {
+  await withDbLock(async () => {
+    const db = await getDb();
+    await db.execute(
+      `INSERT INTO settings(key,value) VALUES($1,$2)
+       ON CONFLICT(key) DO UPDATE SET value=excluded.value`,
+      [key, JSON.stringify(true)]
+    );
+  });
+}
+
 export async function saveSettings(s: Settings): Promise<void> {
   await withDbLock(async () => {
     const db = await getDb();

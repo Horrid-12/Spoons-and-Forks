@@ -8,8 +8,13 @@ import { HistoryModal } from './components/HistoryModal';
 import { AuthModal } from './components/AuthModal';
 import { useSettings } from './hooks/useSettings';
 import { useFoodLog } from './hooks/useFoodLog';
-import { importFromLocalStorage, pullFromSupabase, pushLocalToSupabase, testSupabaseConnection, pullSettingsFromSupabase } from './lib/db';
+import {
+  importFromLocalStorage, pullFromSupabase, pushLocalToSupabase,
+  testSupabaseConnection, pullSettingsFromSupabase,
+  getMigrationFlag, setMigrationFlag, deleteEntryById, insertEntry,
+} from './lib/db';
 import { normalizeAiSettings } from './lib/ai';
+import { planLegacySplits } from './lib/legacySplit';
 import { supabase } from './lib/supabaseClient';
 import { isAndroid } from './lib/platform';
 import type { User } from '@supabase/supabase-js';
@@ -32,6 +37,7 @@ function App() {
   const [imported, setImported] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [m3Ready, setM3Ready] = useState(false);
+  const [syncReady, setSyncReady] = useState(false);
   const [systemPrefersDark, setSystemPrefersDark] = useState(false);
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [updateVersion, setUpdateVersion] = useState('');
@@ -41,6 +47,7 @@ function App() {
   const syncLockRef = useRef(Promise.resolve());
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const legacySplitRunning = useRef(false);
 
   const mergeSettings = useCallback((remote: typeof settings) => {
     const cur = settingsRef.current;
@@ -73,6 +80,31 @@ function App() {
     query.addEventListener?.('change', update);
     return () => query.removeEventListener?.('change', update);
   }, []);
+
+  // One-time backfill: old comma-separated entries become separate items in
+  // the same meal. Totals are preserved by planLegacySplits.
+  useEffect(() => {
+    if (!syncReady || settingsLoading || logLoading || !settings || legacySplitRunning.current) return;
+    const ai = normalizeAiSettings(settings);
+    if (!ai.groqApiKey.trim() && !ai.geminiApiKey.trim()) return;
+    legacySplitRunning.current = true;
+    (async () => {
+      try {
+        if (await getMigrationFlag('legacyMealSplitDone')) return;
+        const plans = await planLegacySplits(entries, ai);
+        for (const plan of plans) {
+          await deleteEntryById(plan.removeId);
+          for (const entry of plan.add) await insertEntry(entry);
+        }
+        await setMigrationFlag('legacyMealSplitDone');
+        if (plans.length > 0) reload();
+      } catch (error) {
+        console.warn('[meal-split] legacy backfill skipped:', error);
+      } finally {
+        legacySplitRunning.current = false;
+      }
+    })();
+  }, [syncReady, settings, settingsLoading, logLoading, entries, reload]);
 
   useEffect(() => {
     if (!settings) return;
@@ -127,6 +159,7 @@ function App() {
         })();
         syncLockRef.current = syncOp.then(() => {}, () => {});
         await syncOp;
+        setSyncReady(true);
       } else if (event === 'SIGNED_OUT') {
         setUser(null);
         setSyncStatus('');
@@ -152,7 +185,7 @@ function App() {
         syncLockRef.current = syncOp.then(() => {}, () => {});
         await syncOp;
       }
-    });
+    }).finally(() => setSyncReady(true));
     importFromLocalStorage().then(did => { if (did) setImported(true); });
 
     return () => subscription.unsubscribe();
