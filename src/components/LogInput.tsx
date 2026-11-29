@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Send, Loader2, AlertCircle } from 'lucide-react';
-import { FoodEntry } from '../types';
+import { FoodEntry, type MealType } from '../types';
 import { parseFoodWithAI, type StoredAiSettings } from '../lib/ai';
 import { createMealEntries } from '../lib/meal';
+import { inferMealType, MEAL_TYPES } from '../lib/mealType';
 import { CitrusIcon } from './decor';
 
 interface LogInputProps { onLog: (entry: FoodEntry) => void | Promise<void>; ai: StoredAiSettings }
 
 export const LogInput = ({ onLog, ai }: LogInputProps) => {
   const [text, setText] = useState('');
+  const [mealType, setMealType] = useState<MealType>(() => inferMealType(Date.now()));
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const handleSubmit = async (e: React.FormEvent) => {
@@ -17,7 +19,7 @@ export const LogInput = ({ onLog, ai }: LogInputProps) => {
     setError(null); setIsLoading(true);
     try {
       const items = await parseFoodWithAI(text, ai);
-      const entries = createMealEntries(items);
+      const entries = createMealEntries(items, Date.now(), mealType);
       await Promise.all(entries.map(entry => onLog(entry)));
       setText('');
     } catch (err) {
@@ -38,6 +40,23 @@ export const LogInput = ({ onLog, ai }: LogInputProps) => {
           </button>
         </div>
       </form>
+      <div className="flex items-center gap-1.5 px-1" role="group" aria-label="Meal type">
+        <span className="text-[10px] uppercase tracking-[.12em] font-bold shrink-0" style={{ color: 'var(--onSurfaceVariant)' }}>Meal</span>
+        {MEAL_TYPES.map(option => {
+          const active = mealType === option.value;
+          return (
+            <button key={option.value} type="button" onClick={() => setMealType(option.value)} disabled={isLoading} aria-pressed={active}
+              className="px-2.5 py-1 text-[10px] uppercase tracking-wider font-bold rounded-md disabled:opacity-50"
+              style={{
+                background: active ? 'var(--primary)' : 'transparent',
+                color: active ? 'var(--onPrimary)' : 'var(--onSurfaceVariant)',
+                border: `1px solid ${active ? 'var(--primary)' : 'var(--outlineVariant)'}`,
+              }}>
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
       {error && <div className="flex items-start gap-2 text-xs px-2" style={{ color: 'var(--error)' }}><AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" /><span className="break-all">{error}</span></div>}
       <p className="text-[10px] px-2" style={{ color: 'var(--onSurfaceVariant)' }}>Commas split items into separate entries in one meal. Tap a calorie value to adjust it.</p>
     </div>

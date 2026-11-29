@@ -55,6 +55,7 @@ export const planLegacySplits = async (
           protein: protein[index],
           carbs: carbs[index],
           fat: fat[index],
+          mealType: entry.mealType,
         })),
       });
     } catch (error) {

@@ -1,5 +1,6 @@
-import type { FoodEntry } from '../types';
+import type { FoodEntry, MealType } from '../types';
 import type { ParsedFoodItem } from './ai';
+import { inferMealType } from './mealType';
 
 /**
  * Items parsed from one submitted prompt form a single meal: they keep the
@@ -9,6 +10,7 @@ import type { ParsedFoodItem } from './ai';
 export const createMealEntries = (
   items: ParsedFoodItem[],
   timestamp: number = Date.now(),
+  mealType: MealType = inferMealType(timestamp),
 ): FoodEntry[] => items.map(item => ({
   id: crypto.randomUUID(),
   timestamp,
@@ -17,6 +19,7 @@ export const createMealEntries = (
   protein: item.protein,
   carbs: item.carbs,
   fat: item.fat,
+  mealType,
 }));
 
 /** Entries logged within this many minutes of one another count as one meal. */
@@ -43,7 +46,7 @@ export const groupEntriesByMeal = (
 
   for (const entry of [...entries].sort((a, b) => b.timestamp - a.timestamp)) {
     const last = groups[groups.length - 1];
-    if (last && last.timestamp - entry.timestamp <= gapMs) {
+    if (last && last.entries[0].mealType === entry.mealType && last.timestamp - entry.timestamp <= gapMs) {
       last.entries.push(entry);
       last.totals.calories += entry.calories;
       last.totals.protein += entry.protein;
@@ -51,7 +54,7 @@ export const groupEntriesByMeal = (
       last.totals.fat += entry.fat;
     } else {
       groups.push({
-        key: String(entry.timestamp),
+        key: `${entry.timestamp}-${entry.mealType}`,
         timestamp: entry.timestamp,
         entries: [entry],
         totals: {

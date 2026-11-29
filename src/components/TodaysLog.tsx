@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Trash2, Pencil, Check, X } from 'lucide-react';
 import { FoodEntry } from '../types';
 import { groupEntriesByMeal } from '../lib/meal';
+import { mealTypeLabel } from '../lib/mealType';
 import { EmptyPlate, Ornament } from './decor';
 
 interface TodaysLogProps { entries: FoodEntry[]; onDelete: (id: string) => void; onUpdate: (id: string, patch: Partial<FoodEntry>) => void; }
@@ -41,7 +42,7 @@ export const TodaysLog = ({ entries, onDelete, onUpdate }: TodaysLogProps) => {
               <div className="grid grid-cols-12 gap-2 px-4 py-1.5 items-center border-b" style={{ borderColor: 'color-mix(in srgb, var(--outlineVariant) 65%, transparent)', background: 'color-mix(in srgb, var(--card), black 5%)' }}>
                 <div className="col-span-2 text-[11px] font-semibold tabular-nums" style={{ color: 'var(--primary)' }}>{formatTime(meal.timestamp)}</div>
                 <div className="col-span-6 sm:col-span-5 text-[10px] uppercase tracking-[.12em] font-bold" style={{ color: 'var(--onSurfaceVariant)' }}>
-                  {meal.entries.length === 1 ? '1 item' : `${meal.entries.length} items`} · meal total
+                  {mealTypeLabel(meal.entries[0].mealType)} · {meal.entries.length === 1 ? '1 item' : `${meal.entries.length} items`} · meal total
                 </div>
                 <div className="col-span-2 text-right text-xs font-bold tabular-nums" style={{ color: 'var(--primary)' }}>{meal.totals.calories}</div>
                 <div className="col-span-2 text-right text-[10px] hidden sm:block tabular-nums" style={{ color: 'var(--onSurfaceVariant)' }}>

@@ -1,3 +1,5 @@
+export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+
 export interface FoodEntry {
   id: string;
   timestamp: number;
@@ -6,6 +8,7 @@ export interface FoodEntry {
   protein: number;
   carbs: number;
   fat: number;
+  mealType: MealType;
 }
 
 export interface MacroTargets {

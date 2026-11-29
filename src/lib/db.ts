@@ -8,6 +8,7 @@ import {
 } from './ai';
 import { DEFAULT_SETTINGS } from './defaults';
 import { deriveDarkPalette, migrateThemeMode, normalizeThemeMode } from './theme';
+import { inferMealType, normalizeMealType } from './mealType';
 
 const DB_URL = 'sqlite:spoons-and-forks.db';
 
@@ -40,6 +41,23 @@ async function migrate(db: Database): Promise<void> {
     )
   `);
   await db.execute(`CREATE INDEX IF NOT EXISTS idx_entries_ts ON entries(timestamp)`);
+
+  // Older databases have no meal type. Add it and infer a starting value so
+  // every existing entry keeps a sensible one.
+  try {
+    await db.execute(`ALTER TABLE entries ADD COLUMN meal_type TEXT NOT NULL DEFAULT 'snack'`);
+    const rows = await db.select<{ id: string; timestamp: number }[]>(
+      `SELECT id, timestamp FROM entries`
+    );
+    for (const row of rows) {
+      await db.execute(
+        `UPDATE entries SET meal_type = $1 WHERE id = $2`,
+        [inferMealType(Number(row.timestamp)), row.id]
+      );
+    }
+  } catch {
+    // Column already present: nothing to backfill.
+  }
 
   await db.execute(`
     CREATE TABLE IF NOT EXISTS settings (
@@ -187,6 +205,7 @@ interface EntryRow {
   protein: number;
   carbs: number;
   fat: number;
+  meal_type?: string;
 }
 
 function rowToEntry(r: EntryRow): FoodEntry {
@@ -198,6 +217,7 @@ function rowToEntry(r: EntryRow): FoodEntry {
     protein: Number(r.protein),
     carbs: Number(r.carbs),
     fat: Number(r.fat),
+    mealType: normalizeMealType(r.meal_type, Number(r.timestamp)),
   };
 }
 
@@ -205,7 +225,7 @@ export async function loadEntries(): Promise<FoodEntry[]> {
   return withDbLock(async () => {
     const db = await getDb();
     const rows = await db.select<EntryRow[]>(
-      `SELECT id, timestamp, description, calories, protein, carbs, fat
+      `SELECT id, timestamp, description, calories, protein, carbs, fat, meal_type
        FROM entries ORDER BY timestamp DESC`
     );
     return rows.map(rowToEntry);
@@ -234,7 +254,7 @@ export async function pushLocalToSupabase(): Promise<{ pushed: number; errors: s
     const local = await loadEntries();
     const localIds = new Set(local.map(e => e.id));
 
-    const rows = local.map(e => ({
+    const withMealType = local.map(e => ({
       id: e.id,
       user_id: user.id,
       timestamp: e.timestamp,
@@ -243,15 +263,21 @@ export async function pushLocalToSupabase(): Promise<{ pushed: number; errors: s
       protein: Number(e.protein),
       carbs: Number(e.carbs),
       fat: Number(e.fat),
+      meal_type: e.mealType,
     }));
+    const withoutMealType = withMealType.map(({ meal_type, ...row }) => row);
+    const rows = withMealType;
 
     if (rows.length > 0) {
-      const { error } = await supabase.from('entries').upsert(rows, { onConflict: 'id' });
+      let { error } = await supabase.from('entries').upsert(rows, { onConflict: 'id' });
+      if (error && /meal_type/.test(error.message)) {
+        ({ error } = await supabase.from('entries').upsert(withoutMealType, { onConflict: 'id' }));
+      }
       if (error) {
         console.warn('[sync] pushLocalToSupabase batch failed:', error.message);
         const errors: string[] = [];
         let pushed = 0;
-        for (const row of rows) {
+        for (const row of withoutMealType) {
           const { error: singleErr } = await supabase.from('entries').upsert(row, { onConflict: 'id' });
           if (singleErr) {
             errors.push(`${row.description}: ${singleErr.message}`);
@@ -298,10 +324,22 @@ export async function syncToSupabase(entry: FoodEntry, action: 'insert' | 'updat
         console.log(`[sync] Supabase delete OK: ${data?.length ?? 0} row(s) removed for id=${entry.id}`);
       }
     } else {
-      const { error } = await supabase.from('entries').upsert({
-        ...entry,
+      const row = {
+        id: entry.id,
         user_id: user.id,
-      }, { onConflict: 'id' });
+        timestamp: entry.timestamp,
+        description: entry.description,
+        calories: Number(entry.calories),
+        protein: Number(entry.protein),
+        carbs: Number(entry.carbs),
+        fat: Number(entry.fat),
+        meal_type: entry.mealType,
+      };
+      let { error } = await supabase.from('entries').upsert(row, { onConflict: 'id' });
+      if (error && /meal_type/.test(error.message)) {
+        const { meal_type, ...legacyRow } = row;
+        ({ error } = await supabase.from('entries').upsert(legacyRow, { onConflict: 'id' }));
+      }
       if (error) console.warn('[sync] Supabase upsert failed:', error.message, error.code);
     }
   } catch (e) {
@@ -313,9 +351,9 @@ export async function insertEntry(e: FoodEntry): Promise<void> {
   await withDbLock(async () => {
     const db = await getDb();
     await db.execute(
-      `INSERT INTO entries(id,timestamp,description,calories,protein,carbs,fat)
-       VALUES($1,$2,$3,$4,$5,$6,$7)`,
-      [e.id, e.timestamp, e.description, e.calories, e.protein, e.carbs, e.fat]
+      `INSERT INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [e.id, e.timestamp, e.description, e.calories, e.protein, e.carbs, e.fat, e.mealType]
     );
   });
   await syncToSupabase(e, 'insert');
@@ -338,10 +376,18 @@ export async function updateEntryById(id: string, patch: Partial<FoodEntry>): Pr
     const fields: string[] = [];
     const values: unknown[] = [];
     let i = 1;
-    for (const k of ['description', 'calories', 'protein', 'carbs', 'fat'] as const) {
-      if (patch[k] !== undefined) {
-        fields.push(`${k} = $${i++}`);
-        values.push(patch[k]);
+    const columns = [
+      ['description', 'description'],
+      ['calories', 'calories'],
+      ['protein', 'protein'],
+      ['carbs', 'carbs'],
+      ['fat', 'fat'],
+      ['mealType', 'meal_type'],
+    ] as const;
+    for (const [key, column] of columns) {
+      if (patch[key] !== undefined) {
+        fields.push(`${column} = $${i++}`);
+        values.push(patch[key]);
       }
     }
     if (fields.length === 0) return;
@@ -375,9 +421,12 @@ export async function pullFromSupabase(): Promise<{ pulled: number; deleted: num
 
       for (const r of remote) {
         const result = await db.execute(
-          `INSERT OR REPLACE INTO entries(id,timestamp,description,calories,protein,carbs,fat)
-           VALUES($1,$2,$3,$4,$5,$6,$7)`,
-          [r.id, r.timestamp, r.description, r.calories, r.protein, r.carbs, r.fat]
+          `INSERT OR REPLACE INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [
+            r.id, r.timestamp, r.description, r.calories, r.protein, r.carbs, r.fat,
+            normalizeMealType((r as Record<string, unknown>).meal_type, Number(r.timestamp)),
+          ]
         );
         if (result.rowsAffected > 0) pulled++;
       }
@@ -461,9 +510,12 @@ export async function importFromLocalStorage(): Promise<boolean> {
           const db = await getDb();
           for (const e of parsed) {
             await db.execute(
-              `INSERT OR IGNORE INTO entries(id,timestamp,description,calories,protein,carbs,fat)
-               VALUES($1,$2,$3,$4,$5,$6,$7)`,
-              [e.id, e.timestamp, e.description, e.calories, e.protein, e.carbs, e.fat]
+              `INSERT OR IGNORE INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type)
+               VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+              [
+                e.id, e.timestamp, e.description, e.calories, e.protein, e.carbs, e.fat,
+                normalizeMealType((e as FoodEntry).mealType, Number(e.timestamp)),
+              ]
             );
           }
         });

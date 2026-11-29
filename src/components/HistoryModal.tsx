@@ -4,6 +4,7 @@ import { AnimatedModal } from './AnimatedModal';
 import { FoodEntry } from '../types';
 import { getLogicalDayString, getReadableDay } from '../lib/dayLogic';
 import { groupEntriesByMeal } from '../lib/meal';
+import { mealTypeLabel } from '../lib/mealType';
 import { CheckerStrip, Ornament } from './decor';
 
 interface HistoryModalProps { isOpen: boolean; onClose: () => void; entries: FoodEntry[]; dayStartHour: number; onDelete: (id: string) => void; }
@@ -61,7 +62,7 @@ export const HistoryModal = ({ isOpen, onClose, entries, dayStartHour, onDelete 
                         <div className="grid grid-cols-12 gap-2 px-3 py-1 items-center border-b" style={{ borderColor: 'color-mix(in srgb, var(--outlineVariant) 65%, transparent)', background: 'color-mix(in srgb, var(--card), black 4%)' }}>
                           <div className="col-span-2 tabular-nums font-semibold" style={{ color: 'var(--primary)' }}>{formatTime(meal.timestamp)}</div>
                           <div className="col-span-7 sm:col-span-6 text-[10px] uppercase tracking-[.1em] font-bold" style={{ color: 'var(--onSurfaceVariant)' }}>
-                            {meal.entries.length === 1 ? '1 item' : `${meal.entries.length} items`} · meal total
+                            {mealTypeLabel(meal.entries[0].mealType)} · {meal.entries.length === 1 ? '1 item' : `${meal.entries.length} items`} · meal total
                           </div>
                           <div className="col-span-2 text-right font-bold tabular-nums" style={{ color: 'var(--accent)' }}>{meal.totals.calories}</div>
                           <div className="col-span-1" aria-hidden="true" />
