@@ -156,20 +156,18 @@ Step 2: Interpret food and drink as the finished item a person would normally be
 - Never estimate a finished dish as only one raw component (e.g. coffee powder, dry bread, plain flour, raw rice) when the input names the prepared dish.
 - If no portion, cup or slice size is given, assume a typical single serving (about 200–300 ml for drinks, 1 slice for bread, 1 bowl for cereal or salad).
 
-Step 3: A comma separates different food items.
+Step 3: This input is exactly one food item.
 
-- Return one element in "items" for each comma-separated food item and estimate each one separately at its own typical serving.
-- "coffee, toast, boiled eggs" → three items: one coffee, one toast, one eggs. Do not merge them into one combined estimate.
-- Preparation words, toppings and accompaniments stay inside the same item: "toast with butter and jam" is one item; "pizza with extra cheese, olives and basil" is one item because the commas join toppings, not separate foods.
-- With no comma, return a single item even if the text contains "and" (for example "2 eggs and toast" is one item).
-- All items from the same input belong to the same meal; that does not change how each item's macros are estimated.
+- The app splits comma-separated foods into separate requests before sending them to you, so estimate only the item below.
+- Do not merge it with anything else, even if the text contains "and".
+- Do not return an "items" array or a list; one short flat object only.
 
 User input: "${text}"
 
 Respond with ONLY a raw JSON object in this exact shape, no markdown, no prose, no code fences:
-{"edible": <true|false>, "items": [{"name": "<item name>", "calories": <number>, "protein": <number>, "carbs": <number>, "fat": <number>}]}
+{"edible": <true|false>, "calories": <number>, "protein": <number>, "carbs": <number>, "fat": <number>}
 
-Set "edible" to false and "items" to an empty array for non-food input. All fields are required. Values are: calories in kcal, protein/carbs/fat in grams.`;
+Set "edible" to false and all macro fields to 0 for non-food input. All five fields are required. Values are: calories in kcal, protein/carbs/fat in grams.`;
 
 interface AiTarget {
   provider: AiProvider;
@@ -261,19 +259,43 @@ const extractJsonObject = (text: string): string => {
   return '';
 };
 
+/** Recover the flat fields when a response was cut off before its closing brace. */
+const salvageTruncatedResponse = (text: string): MacroResponse | null => {
+  const edible = /"edible"\s*:\s*false/i.test(text)
+    ? false
+    : /"edible"\s*:\s*true/i.test(text) ? true : undefined;
+  const numberFor = (key: string): number | undefined => {
+    const match = new RegExp(`"${key}"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)`).exec(text);
+    return match ? Number(match[1]) : undefined;
+  };
+  const result: MacroResponse = { edible };
+  let found = false;
+  for (const key of ['calories', 'protein', 'carbs', 'fat'] as const) {
+    const value = numberFor(key);
+    if (value !== undefined) {
+      result[key] = value;
+      found = true;
+    }
+  }
+  if (edible === false) return { edible: false };
+  return found ? result : null;
+};
+
 const parseMacroResponse = (
   textOut: string,
   userInput: string,
   provider: AiProvider,
 ): ParsedFoodItem[] => {
-  const json = extractJsonObject(textOut.replace(/```(?:json)?/gi, ''));
-  if (!json) throw new Error(`${AI_PROVIDERS[provider]} returned non-JSON: ${textOut.slice(0, 120)}`);
+  const raw = textOut.replace(/```(?:json)?/gi, '');
+  const json = extractJsonObject(raw) || raw;
 
   let parsed: MacroResponse;
   try {
     parsed = JSON.parse(json);
   } catch {
-    throw new Error(`Failed to parse ${AI_PROVIDERS[provider]} JSON: ${json.slice(0, 120)}`);
+    const salvaged = salvageTruncatedResponse(raw);
+    if (!salvaged) throw new Error(`Failed to parse ${AI_PROVIDERS[provider]} JSON: ${raw.slice(0, 120)}`);
+    parsed = salvaged;
   }
 
   // Older models may still answer with a single flat object; keep that working.
@@ -315,15 +337,14 @@ const modelsFor = (provider: AiProvider, ai: StoredAiSettings): string[] => {
 };
 
 /**
- * Estimate macros from free text, one item per comma-separated food. The
- * configured provider is tried first; if it is unavailable, the other
- * provider's key (when present) is used as a fallback. Only transient failures
- * are retried, and capacity failures skip sibling models.
+ * Estimate one item. The configured provider is tried first; if it is
+ * unavailable, the other provider's key (when present) is used as a fallback.
+ * Only transient failures are retried, and capacity failures skip siblings.
  */
-export const parseFoodWithAI = async (
+const parseSingleFood = async (
   text: string,
   settings: StoredAiSettings,
-): Promise<ParsedFoodItem[]> => {
+): Promise<ParsedFoodItem> => {
   const ai = normalizeAiSettings(settings);
   const primary = ai.aiProvider;
   const secondary: AiProvider = primary === 'groq' ? 'gemini' : 'groq';
@@ -357,7 +378,7 @@ export const parseFoodWithAI = async (
         attempts++;
         try {
           const output = await requestText({ ...plan, model }, prompt);
-          return parseMacroResponse(output, text, plan.provider);
+          return parseMacroResponse(output, text, plan.provider)[0];
         } catch (error) {
           if (error instanceof AiHttpError && (error.status === 401 || error.status === 403)) {
             lastFailure = error.message;
@@ -395,4 +416,17 @@ export const parseFoodWithAI = async (
     `${subject} temporarily unavailable after ${attempts} ${attempts === 1 ? 'attempt' : 'attempts'}. ` +
     `${lastFailure.slice(0, 140)} Try again in a minute, or switch providers in Settings.`,
   );
+};
+
+/**
+ * Each comma-separated food is its own item. Asking for one short, flat
+ * estimate per item avoids long JSON arrays getting truncated by the model.
+ */
+export const parseFoodWithAI = async (
+  text: string,
+  settings: StoredAiSettings,
+): Promise<ParsedFoodItem[]> => {
+  const segments = splitMealItems(text);
+  if (segments.length === 0) throw new Error('Nothing to log.');
+  return Promise.all(segments.map(segment => parseSingleFood(segment, settings)));
 };
