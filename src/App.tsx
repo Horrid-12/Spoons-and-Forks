@@ -19,7 +19,7 @@ import { StatsSummary } from './components/StatsSummary';
 import { StatisticsView } from './components/StatisticsView';
 import { AndroidPreview } from './components/AndroidPreview';
 import { DEFAULT_SETTINGS } from './lib/defaults';
-import { getThemeVars, type ThemeMode } from './lib/theme';
+import { getThemeVars, resolveThemeMode, type ThemeMode } from './lib/theme';
 
 function App() {
   const { settings, setSettings, loading: settingsLoading } = useSettings();
@@ -32,6 +32,7 @@ function App() {
   const [imported, setImported] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [m3Ready, setM3Ready] = useState(false);
+  const [systemPrefersDark, setSystemPrefersDark] = useState(false);
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [updateVersion, setUpdateVersion] = useState('');
   const [synced, setSynced] = useState(0);
@@ -65,10 +66,19 @@ function App() {
   }, [setSettings]);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(prefers-color-scheme: dark)');
+    const update = () => setSystemPrefersDark(query.matches);
+    update();
+    query.addEventListener?.('change', update);
+    return () => query.removeEventListener?.('change', update);
+  }, []);
+
+  useEffect(() => {
     if (!settings) return;
     if (isAndroid() && settings.useSystemTheme) {
       let cancelled = false;
-      const mode = settings.themeMode === 'dark' ? 'dark' : 'light';
+      const mode = resolveThemeMode(settings.themeMode);
       import('tauri-plugin-m3').then(({ M3 }) => {
         if (cancelled) return;
         return M3.applyColors(mode).then(() => {
@@ -84,7 +94,7 @@ function App() {
     } else {
       setM3Ready(true);
     }
-  }, [settings]);
+  }, [settings, systemPrefersDark]);
 
   useEffect(() => {
     import('@tauri-apps/plugin-updater').then(({ check }) => {
@@ -209,7 +219,7 @@ function App() {
       setSyncStatus(`refreshed: pulled ${pulled}, pushed ${pushed}`);
     }
     if (isAndroid() && settingsRef.current?.useSystemTheme) {
-      const mode = settingsRef.current.themeMode === 'dark' ? 'dark' : 'light';
+      const mode = resolveThemeMode(settingsRef.current.themeMode);
       import('tauri-plugin-m3').then(({ M3 }) => {
         M3.applyColors(mode).catch(() => {});
         M3.setBarColor(mode).catch(() => {});
@@ -221,7 +231,7 @@ function App() {
     if (!settings || (isAndroid() && settings.useSystemTheme)) return;
     const vars = getThemeVars(settings);
     const root = document.documentElement;
-    const mode = settings.themeMode === 'dark' ? 'dark' : 'light';
+    const mode = resolveThemeMode(settings.themeMode);
     root.dataset.theme = mode;
     root.style.colorScheme = mode;
     document.body.style.backgroundColor = vars['--bg'];
@@ -232,7 +242,7 @@ function App() {
       document.body.style.backgroundColor = '';
       document.body.style.color = '';
     };
-  }, [settings?.themeMode, settings?.bgColor, settings?.cardColor, settings?.fontColor, settings?.accentColor, settings?.useSystemTheme]);
+  }, [settings?.themeMode, settings?.bgColor, settings?.cardColor, settings?.fontColor, settings?.accentColor, settings?.useSystemTheme, systemPrefersDark]);
 
   const setThemeMode = useCallback((mode: ThemeMode) => {
     setSettings(prev => prev ? { ...prev, themeMode: mode } : prev);

@@ -30,7 +30,7 @@ export interface Settings {
   geminiModel: string;
   targets: MacroTargets;
   useSystemTheme: boolean;
-  themeMode: 'light' | 'dark';
+  themeMode: 'system' | 'light' | 'dark';
   darkAccentColor: string;
   darkBgColor: string;
   darkCardColor: string;

@@ -39,6 +39,6 @@ export const DEFAULT_SETTINGS: Settings = {
   geminiModel: DEFAULT_GEMINI_MODEL,
   targets: DEFAULT_TARGETS,
   useSystemTheme: false,
-  themeMode: 'light',
+  themeMode: 'system',
   ...DARK_PALETTE,
 };

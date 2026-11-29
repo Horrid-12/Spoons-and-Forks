@@ -7,7 +7,7 @@ import {
   normalizeGroqModel,
 } from './ai';
 import { DEFAULT_SETTINGS } from './defaults';
-import { deriveDarkPalette } from './theme';
+import { deriveDarkPalette, migrateThemeMode, normalizeThemeMode } from './theme';
 
 const DB_URL = 'sqlite:spoons-and-forks.db';
 
@@ -82,9 +82,14 @@ export async function loadSettings(): Promise<Settings> {
     const legacyPaletteIsUntouched = Object.entries(LEGACY_PALETTE).every(
       ([key, value]) => obj[key] === value
     );
+    // The previous release shipped `light` as the default. Move those installs
+    // to System once; the marker keeps a later explicit Light choice intact.
+    const themeMigrated = obj.themeModeSystemMigrated === true;
+    const theme = migrateThemeMode(obj.themeMode, themeMigrated);
     const resolved = {
       ...SETTINGS_DEFAULTS,
       ...obj,
+      themeMode: theme.mode,
       ...(legacyPaletteIsUntouched ? COASTAL_PALETTE : {}),
       // Earlier coastal builds used parchment; the paper is now white.
       ...(obj.bgColor === '#F5F0E5' ? { bgColor: '#FFFFFF' } : {}),
@@ -103,7 +108,14 @@ export async function loadSettings(): Promise<Settings> {
     };
 
     // Move users on the untouched original palette to the new look, but retain custom palettes.
-    if (legacyPaletteIsUntouched) await saveSettingsRaw(db, complete);
+    if (legacyPaletteIsUntouched || theme.needsSave) await saveSettingsRaw(db, complete);
+    if (!themeMigrated) {
+      await db.execute(
+        `INSERT INTO settings(key,value) VALUES($1,$2)
+         ON CONFLICT(key) DO UPDATE SET value=excluded.value`,
+        ['themeModeSystemMigrated', JSON.stringify(true)]
+      );
+    }
     return complete;
   });
 }
@@ -122,7 +134,7 @@ async function saveSettingsRaw(db: Database, s: Settings): Promise<void> {
     ['geminiModel', normalizeGeminiModel(s.geminiModel)],
     ['targets', s.targets],
     ['useSystemTheme', s.useSystemTheme],
-    ['themeMode', s.themeMode === 'dark' ? 'dark' : 'light'],
+    ['themeMode', normalizeThemeMode(s.themeMode)],
     ['darkAccentColor', s.darkAccentColor],
     ['darkBgColor', s.darkBgColor],
     ['darkCardColor', s.darkCardColor],
@@ -403,7 +415,7 @@ export async function pullSettingsFromSupabase(): Promise<Settings | null> {
     const seed = deriveDarkPalette({ ...DEFAULT_SETTINGS, ...remote });
     return {
       ...remote,
-      themeMode: remote.themeMode === 'dark' ? 'dark' : 'light',
+      themeMode: normalizeThemeMode(remote.themeMode),
       darkAccentColor: remote.darkAccentColor || seed.darkAccentColor,
       darkBgColor: remote.darkBgColor || seed.darkBgColor,
       darkCardColor: remote.darkCardColor || seed.darkCardColor,

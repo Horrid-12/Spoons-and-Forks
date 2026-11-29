@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { X, Eye, EyeOff, RefreshCw, User, LogOut, Download, Moon, Sun } from 'lucide-react';
+import { X, Eye, EyeOff, RefreshCw, User, LogOut, Download, Moon, Sun, Monitor } from 'lucide-react';
 import { AnimatedModal } from './AnimatedModal';
 import { check } from '@tauri-apps/plugin-updater';
 import { Settings, type AiProvider } from '../types';
@@ -183,8 +183,8 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
             <div className="grid grid-cols-1 gap-4 p-4 rounded-2xl" style={{ background: 'var(--raised)', border: '1px solid var(--outlineVariant)' }}>
               <div>
                 <span className="text-[10px] uppercase tracking-[.14em] font-bold" style={{ color: 'var(--onSurfaceVariant)' }}>Mode</span>
-                <div className="grid grid-cols-2 gap-2 mt-2">
-                  {([['light', Sun, 'Light'], ['dark', Moon, 'Dark']] as const).map(([mode, Icon, label]) => {
+                <div className="grid grid-cols-3 gap-2 mt-2">
+                  {([['system', Monitor, 'System'], ['light', Sun, 'Light'], ['dark', Moon, 'Dark']] as const).map(([mode, Icon, label]) => {
                     const active = settings.themeMode === mode;
                     return (
                       <button key={mode} onClick={() => onThemeChange(mode)} aria-pressed={active}
@@ -195,7 +195,7 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
                     );
                   })}
                 </div>
-                <p className="text-[10px] mt-1.5" style={{ color: 'var(--onSurfaceVariant)' }}>Each mode keeps its own palette; edits apply to the mode shown.</p>
+                <p className="text-[10px] mt-1.5" style={{ color: 'var(--onSurfaceVariant)' }}>System follows your device appearance. Light and Dark keep their own palettes.</p>
               </div>
               {!(isAndroid() && settings.useSystemTheme) && paletteKeys.map(([label, key]) => (
                 <ColorRow key={key} label={label} value={localSettings[key]} onChange={v => setLocalSettings({ ...localSettings, [key]: v } as Settings)} />

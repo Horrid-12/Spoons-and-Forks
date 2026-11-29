@@ -1,6 +1,29 @@
 import type { Settings } from '../types';
 
-export type ThemeMode = 'light' | 'dark';
+export type ThemeMode = 'system' | 'light' | 'dark';
+
+/** Resolve the stored preference to the theme actually shown. */
+export const resolveThemeMode = (mode: ThemeMode): 'light' | 'dark' => {
+  if (mode === 'light' || mode === 'dark') return mode;
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'light';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+};
+
+export const normalizeThemeMode = (mode: unknown): ThemeMode =>
+  mode === 'light' || mode === 'dark' ? mode : 'system';
+
+/**
+ * One-time move from the old `light` default to System. `needsSave` tells the
+ * caller to persist the new value; the marker keeps a later explicit Light
+ * choice from being rewritten on the next launch.
+ */
+export const migrateThemeMode = (
+  stored: unknown,
+  migrationDone: boolean
+): { mode: ThemeMode; needsSave: boolean } => {
+  if (!migrationDone && stored === 'light') return { mode: 'system', needsSave: true };
+  return { mode: normalizeThemeMode(stored), needsSave: false };
+};
 
 export type PaletteColors = Pick<Settings, 'accentColor' | 'bgColor' | 'cardColor' | 'fontColor'>;
 export type DarkPalette = {
@@ -52,7 +75,7 @@ export function deriveDarkPalette(light: PaletteColors): DarkPalette {
 
 /** Build the CSS custom properties for the active theme. */
 export function getThemeVars(settings: Settings): Record<string, string> {
-  const dark = settings.themeMode === 'dark';
+  const dark = resolveThemeMode(settings.themeMode) === 'dark';
   const seeded = deriveDarkPalette(settings);
   const palette: PaletteColors = dark
     ? {
