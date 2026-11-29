@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Send, Loader2, AlertCircle } from 'lucide-react';
 import { FoodEntry } from '../types';
 import { parseFoodWithAI, type StoredAiSettings } from '../lib/ai';
+import { createMealEntries } from '../lib/meal';
 import { CitrusIcon } from './decor';
 
-interface LogInputProps { onLog: (entry: FoodEntry) => void; ai: StoredAiSettings }
+interface LogInputProps { onLog: (entry: FoodEntry) => void | Promise<void>; ai: StoredAiSettings }
 
 export const LogInput = ({ onLog, ai }: LogInputProps) => {
   const [text, setText] = useState('');
@@ -15,9 +16,10 @@ export const LogInput = ({ onLog, ai }: LogInputProps) => {
     if (!text.trim() || isLoading) return;
     setError(null); setIsLoading(true);
     try {
-      const macros = await parseFoodWithAI(text, ai);
-      const newEntry: FoodEntry = { id: crypto.randomUUID(), timestamp: Date.now(), description: text, ...macros };
-      onLog(newEntry); setText('');
+      const items = await parseFoodWithAI(text, ai);
+      const entries = createMealEntries(items);
+      await Promise.all(entries.map(entry => onLog(entry)));
+      setText('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to parse food');
     } finally { setIsLoading(false); }
@@ -30,14 +32,14 @@ export const LogInput = ({ onLog, ai }: LogInputProps) => {
           <div className="pl-2.5 pr-1 flex items-center shrink-0" style={{ color: 'var(--accent)' }}>
             <CitrusIcon className="w-5 h-5" />
           </div>
-          <input type="text" value={text} onChange={e => setText(e.target.value)} placeholder="What did you eat? Try “2 eggs and toast”" disabled={isLoading} className="flex-1 min-w-0 bg-transparent border-none outline-none py-2.5 px-2.5 text-sm sm:text-base disabled:opacity-50" style={{ color: 'var(--onSurface)' }} />
+          <input type="text" value={text} onChange={e => setText(e.target.value)} placeholder="What did you eat? “Coffee, toast” logs one meal, two items" disabled={isLoading} className="flex-1 min-w-0 bg-transparent border-none outline-none py-2.5 px-2.5 text-sm sm:text-base disabled:opacity-50" style={{ color: 'var(--onSurface)' }} />
           <button type="submit" disabled={isLoading || !text.trim()} className="mr-1 px-4 py-2.5 font-bold text-sm flex items-center gap-2 disabled:opacity-50 rounded-lg" style={{ background: 'var(--primary)', color: 'var(--onPrimary)' }}>
             {isLoading ? <><Loader2 className="w-4 h-4 animate-spin" /><span className="hidden sm:inline">Estimating</span></> : <><span className="hidden sm:inline">Add to log</span><Send className="w-4 h-4 sm:hidden" /></>}
           </button>
         </div>
       </form>
       {error && <div className="flex items-start gap-2 text-xs px-2" style={{ color: 'var(--error)' }}><AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" /><span className="break-all">{error}</span></div>}
-      <p className="text-[10px] px-2" style={{ color: 'var(--onSurfaceVariant)' }}>AI-generated estimates. Tap any calorie value to adjust it.</p>
+      <p className="text-[10px] px-2" style={{ color: 'var(--onSurfaceVariant)' }}>Commas split items into separate entries in one meal. Tap a calorie value to adjust it.</p>
     </div>
   );
 };

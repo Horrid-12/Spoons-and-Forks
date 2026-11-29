@@ -1,4 +1,4 @@
-import type { FoodEntry, AiProvider } from '../types';
+import type { AiProvider } from '../types';
 
 const GEMINI_API_URL_BASE = 'https://generativelanguage.googleapis.com/v1/models';
 const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
@@ -103,8 +103,27 @@ const backoffMs = (attempt: number, retryAfterMs = 0): number => {
   return Math.max(jittered, Math.min(retryAfterMs, 8_000));
 };
 
+/** One comma-separated food item from a single submitted meal. */
+export interface ParsedFoodItem {
+  description: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+}
+
+interface MacroItemResponse {
+  name?: string;
+  edible?: boolean;
+  calories?: number;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+}
+
 interface MacroResponse {
-  edible: boolean;
+  edible?: boolean;
+  items?: MacroItemResponse[];
   calories?: number;
   protein?: number;
   carbs?: number;
@@ -133,12 +152,20 @@ Step 2: Interpret food and drink as the finished item a person would normally be
 - Never estimate a finished dish as only one raw component (e.g. coffee powder, dry bread, plain flour, raw rice) when the input names the prepared dish.
 - If no portion, cup or slice size is given, assume a typical single serving (about 200–300 ml for drinks, 1 slice for bread, 1 bowl for cereal or salad).
 
+Step 3: A comma separates different food items.
+
+- Return one element in "items" for each comma-separated food item and estimate each one separately at its own typical serving.
+- "coffee, toast, boiled eggs" → three items: one coffee, one toast, one eggs. Do not merge them into one combined estimate.
+- Preparation words, toppings and accompaniments stay inside the same item: "toast with butter and jam" is one item; "pizza with extra cheese, olives and basil" is one item because the commas join toppings, not separate foods.
+- With no comma, return a single item even if the text contains "and" (for example "2 eggs and toast" is one item).
+- All items from the same input belong to the same meal; that does not change how each item's macros are estimated.
+
 User input: "${text}"
 
 Respond with ONLY a raw JSON object in this exact shape, no markdown, no prose, no code fences:
-{"edible": <true|false>, "calories": <number>, "protein": <number>, "carbs": <number>, "fat": <number>}
+{"edible": <true|false>, "items": [{"name": "<item name>", "calories": <number>, "protein": <number>, "carbs": <number>, "fat": <number>}]}
 
-All five fields are required. Values are: calories in kcal, protein/carbs/fat in grams.`;
+Set "edible" to false and "items" to an empty array for non-food input. All fields are required. Values are: calories in kcal, protein/carbs/fat in grams.`;
 
 interface AiTarget {
   provider: AiProvider;
@@ -205,31 +232,71 @@ const retryAfterMs = (response: Response): number => {
   return Number.isFinite(seconds) ? seconds * 1000 : 0;
 };
 
+/** Grab the first complete JSON object, including nested `items` arrays. */
+const extractJsonObject = (text: string): string => {
+  const start = text.indexOf('{');
+  if (start < 0) return '';
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return '';
+};
+
 const parseMacroResponse = (
   textOut: string,
   userInput: string,
   provider: AiProvider,
-): Omit<FoodEntry, 'id' | 'timestamp' | 'description'> => {
-  const match = textOut.replace(/```(?:json)?/gi, '').match(/\{[\s\S]*?\}/);
-  if (!match) throw new Error(`${AI_PROVIDERS[provider]} returned non-JSON: ${textOut.slice(0, 120)}`);
+): ParsedFoodItem[] => {
+  const json = extractJsonObject(textOut.replace(/```(?:json)?/gi, ''));
+  if (!json) throw new Error(`${AI_PROVIDERS[provider]} returned non-JSON: ${textOut.slice(0, 120)}`);
 
   let parsed: MacroResponse;
   try {
-    parsed = JSON.parse(match[0]);
+    parsed = JSON.parse(json);
   } catch {
-    throw new Error(`Failed to parse ${AI_PROVIDERS[provider]} JSON: ${match[0].slice(0, 120)}`);
+    throw new Error(`Failed to parse ${AI_PROVIDERS[provider]} JSON: ${json.slice(0, 120)}`);
   }
 
-  if (parsed.edible === false) {
+  // Older models may still answer with a single flat object; keep that working.
+  const hasItems = Array.isArray(parsed.items) && parsed.items.length > 0;
+  const responses: MacroItemResponse[] = hasItems
+    ? parsed.items!
+    : parsed.calories !== undefined || parsed.protein !== undefined || parsed.carbs !== undefined || parsed.fat !== undefined
+      ? [parsed as MacroItemResponse]
+      : [];
+
+  if (parsed.edible === false || responses.length === 0) {
     throw new Error(`"${userInput}" is not an edible item. Only food, drinks, and supplements can be logged.`);
   }
 
-  return {
-    calories: Math.max(0, Math.round(Number(parsed.calories) || 0)),
-    protein: Math.max(0, Math.round(Number(parsed.protein) || 0)),
-    carbs: Math.max(0, Math.round(Number(parsed.carbs) || 0)),
-    fat: Math.max(0, Math.round(Number(parsed.fat) || 0)),
-  };
+  const fallbackNames = userInput.split(',').map(part => part.trim()).filter(Boolean);
+  return responses.map((item, index) => {
+    if (item.edible === false) {
+      throw new Error(`"${item.name || userInput}" is not an edible item. Only food, drinks, and supplements can be logged.`);
+    }
+    return {
+      description: String(item.name || fallbackNames[index] || userInput).trim(),
+      calories: Math.max(0, Math.round(Number(item.calories) || 0)),
+      protein: Math.max(0, Math.round(Number(item.protein) || 0)),
+      carbs: Math.max(0, Math.round(Number(item.carbs) || 0)),
+      fat: Math.max(0, Math.round(Number(item.fat) || 0)),
+    };
+  });
 };
 
 const isTransient = (error: unknown): boolean =>
@@ -244,14 +311,15 @@ const modelsFor = (provider: AiProvider, ai: StoredAiSettings): string[] => {
 };
 
 /**
- * Estimate macros from free text. The configured provider is tried first; if it
- * is unavailable, the other provider's key (when present) is used as a fallback.
- * Only transient failures are retried, and capacity failures skip sibling models.
+ * Estimate macros from free text, one item per comma-separated food. The
+ * configured provider is tried first; if it is unavailable, the other
+ * provider's key (when present) is used as a fallback. Only transient failures
+ * are retried, and capacity failures skip sibling models.
  */
 export const parseFoodWithAI = async (
   text: string,
   settings: StoredAiSettings,
-): Promise<Omit<FoodEntry, 'id' | 'timestamp' | 'description'>> => {
+): Promise<ParsedFoodItem[]> => {
   const ai = normalizeAiSettings(settings);
   const primary = ai.aiProvider;
   const secondary: AiProvider = primary === 'groq' ? 'gemini' : 'groq';
