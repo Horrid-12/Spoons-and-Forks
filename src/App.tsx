@@ -395,6 +395,7 @@ function App() {
         entries={entries}
         dayStartHour={settings.dayStartHour}
         onDelete={deleteEntry}
+        onUpdate={updateEntry}
       />
 
       <AuthModal

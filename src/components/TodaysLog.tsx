@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Trash2, Pencil, Check, X } from 'lucide-react';
-import { FoodEntry } from '../types';
+import { FoodEntry, type MealType } from '../types';
 import { groupEntriesByMeal } from '../lib/meal';
 import { MEAL_TYPES } from '../lib/mealType';
 import { EmptyPlate, Ornament } from './decor';
@@ -78,7 +78,19 @@ export const TodaysLog = ({ entries, onDelete, onUpdate }: TodaysLogProps) => {
                           background: (sectionIndex + mealIndex + itemIndex) % 2 === 0 ? 'var(--card)' : 'var(--stripe)',
                         }}
                       >
-                        <div className="col-span-2 text-xs tabular-nums" style={{ color: 'var(--onSurfaceVariant)' }} aria-hidden="true" />
+                        <div className="col-span-2 flex items-center">
+                          <select
+                            aria-label={`Meal type for ${entry.description}`}
+                            value={entry.mealType}
+                            onChange={e => onUpdate(entry.id, { mealType: e.target.value as MealType })}
+                            className="text-[10px] uppercase tracking-wider font-bold rounded px-1 py-0.5 bg-transparent border-none outline-none cursor-pointer"
+                            style={{ color: 'var(--accent)' }}
+                          >
+                            {MEAL_TYPES.map(option => (
+                              <option key={option.value} value={option.value} style={{ color: 'var(--onSurface)', background: 'var(--card)' }}>{option.label}</option>
+                            ))}
+                          </select>
+                        </div>
                         <div className="col-span-6 sm:col-span-5 min-w-0 font-semibold leading-snug pl-2" style={{ color: 'var(--onSurface)' }}>
                           <span className="block truncate" title={entry.description}>{entry.description}</span>
                         </div>
