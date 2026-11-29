@@ -415,17 +415,30 @@ export async function pullFromSupabase(): Promise<{ pulled: number; deleted: num
 
     return await withDbLock(async () => {
       const db = await getDb();
+      const localRows = await db.select<EntryRow[]>(
+        `SELECT id, timestamp, meal_type FROM entries`
+      );
+      const localById = new Map(localRows.map(row => [row.id, row]));
       const remoteIds = new Set<string>(remote.map(r => r.id));
       let pulled = 0;
       let deleted = 0;
 
       for (const r of remote) {
+        const local = localById.get(r.id);
+        // Without a remote meal_type column, the device's own choice and time
+        // win; a remote value (when present) is authoritative across devices.
+        const remoteType = (r as Record<string, unknown>).meal_type;
+        const mealType = normalizeMealType(
+          remoteType ?? local?.meal_type,
+          local ? Number(local.timestamp) : Number(r.timestamp)
+        );
+        const timestamp = local ? Number(local.timestamp) : Number(r.timestamp);
         const result = await db.execute(
           `INSERT OR REPLACE INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type)
            VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
           [
-            r.id, r.timestamp, r.description, r.calories, r.protein, r.carbs, r.fat,
-            normalizeMealType((r as Record<string, unknown>).meal_type, Number(r.timestamp)),
+            r.id, timestamp, r.description, r.calories, r.protein, r.carbs, r.fat,
+            mealType,
           ]
         );
         if (result.rowsAffected > 0) pulled++;
