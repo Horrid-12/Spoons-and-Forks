@@ -68,11 +68,12 @@ function App() {
     if (!settings) return;
     if (isAndroid() && settings.useSystemTheme) {
       let cancelled = false;
+      const mode = settings.themeMode === 'dark' ? 'dark' : 'light';
       import('tauri-plugin-m3').then(({ M3 }) => {
         if (cancelled) return;
-        return M3.applyColors('dark').then(() => {
+        return M3.applyColors(mode).then(() => {
           if (cancelled) return;
-          return M3.setBarColor('dark').then(() => {
+          return M3.setBarColor(mode).then(() => {
             if (!cancelled) setM3Ready(true);
           });
         });
@@ -208,9 +209,10 @@ function App() {
       setSyncStatus(`refreshed: pulled ${pulled}, pushed ${pushed}`);
     }
     if (isAndroid() && settingsRef.current?.useSystemTheme) {
+      const mode = settingsRef.current.themeMode === 'dark' ? 'dark' : 'light';
       import('tauri-plugin-m3').then(({ M3 }) => {
-        M3.applyColors('dark').catch(() => {});
-        M3.setBarColor('dark').catch(() => {});
+        M3.applyColors(mode).catch(() => {});
+        M3.setBarColor(mode).catch(() => {});
       }).catch(() => {});
     }
   }, [reload]);

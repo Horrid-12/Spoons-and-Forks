@@ -173,12 +173,13 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
             {updateError && <p className="text-xs" style={{ color: 'var(--error)' }}>{updateError}</p>}
           </div>
         </section>
-        {!isAndroid() && (
-          <section className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <label className="text-[10px] uppercase tracking-[.16em] font-bold" style={{ color: 'var(--onSurfaceVariant)' }}>Interface colours</label>
+        <section className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <label className="text-[10px] uppercase tracking-[.16em] font-bold" style={{ color: 'var(--onSurfaceVariant)' }}>Interface colours</label>
+            {!(isAndroid() && settings.useSystemTheme) && (
               <button onClick={handleResetToDefaults} className="text-[10px] uppercase tracking-wider font-bold px-3 py-1.5 rounded-lg" style={{ color: 'var(--ink-blue)', border: '1px solid var(--outlineVariant)' }}>Reset palette</button>
-            </div>
+            )}
+          </div>
             <div className="grid grid-cols-1 gap-4 p-4 rounded-2xl" style={{ background: 'var(--raised)', border: '1px solid var(--outlineVariant)' }}>
               <div>
                 <span className="text-[10px] uppercase tracking-[.14em] font-bold" style={{ color: 'var(--onSurfaceVariant)' }}>Mode</span>
@@ -196,12 +197,14 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
                 </div>
                 <p className="text-[10px] mt-1.5" style={{ color: 'var(--onSurfaceVariant)' }}>Each mode keeps its own palette; edits apply to the mode shown.</p>
               </div>
-              {paletteKeys.map(([label, key]) => (
+              {!(isAndroid() && settings.useSystemTheme) && paletteKeys.map(([label, key]) => (
                 <ColorRow key={key} label={label} value={localSettings[key]} onChange={v => setLocalSettings({ ...localSettings, [key]: v } as Settings)} />
               ))}
+              {isAndroid() && settings.useSystemTheme && (
+                <p className="text-[10px]" style={{ color: 'var(--onSurfaceVariant)' }}>Material You supplies the palette on this device; Light/Dark still applies.</p>
+              )}
             </div>
           </section>
-        )}
         <section>
           <label className={sectionLabel} style={{ color: 'var(--onSurfaceVariant)' }}>Daily cycle starts at (0–23)</label>
           <input type="number" min={0} max={23} value={localSettings.dayStartHour} onChange={e => setLocalSettings({ ...localSettings, dayStartHour: Math.max(0, Math.min(23, Number(e.target.value))) })} className="w-full px-3 py-2.5 text-sm rounded-xl focus:outline-none" style={inputStyle} />
