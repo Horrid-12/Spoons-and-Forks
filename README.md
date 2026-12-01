@@ -72,7 +72,7 @@
 
 ## <img src="./docs/assets/icons/compass.svg" width="18" alt=""> Architecture
 
-Spoons and Forks uses a modern Tauri 2 architecture with a React + TypeScript frontend and a Rust backend. For implementation details, see the [Architecture.md](Architecture.md) file if present, or review the source in src/ and src-tauri/.
+Spoons and Forks uses a modern Tauri 2 architecture with a React + TypeScript frontend and a Rust backend. Review the source in `src/` and `src-tauri/` for implementation details.
 
 | Layer | Stack |
 |---|---|
@@ -111,7 +111,7 @@ Create .env from .env.example with the following variables:
 
 Meal parsing is configured inside the app under Settings:
 
-- **Groq (recommended)** — create a free key at [console.groq.com/keys](https://console.groq.com/keys). The default model is Llama 3.1 8B Instant, with Llama 3.3 70B and GPT-OSS 120B available.
+- **Groq (recommended)** — create a free key at [console.groq.com/keys](https://console.groq.com/keys). Default model: GPT-OSS 20B (fastest), with GPT-OSS 120B (balanced) and Qwen3.8 27B (detailed) available.
 - **Gemini (fallback)** — add an `AIza...` key from [Google AI Studio](https://aistudio.google.com/apikey). It is used automatically when Groq is unavailable.
 - Both keys can be stored at once. A provider's key is sent only to that provider.
 - If you sign in to Supabase, both keys are included in the synced settings payload.
@@ -184,7 +184,7 @@ For security information and reporting guidelines, see [SECURITY.md](SECURITY.md
 
 ## <img src="./docs/assets/icons/file-text.svg" width="18" alt=""> License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+License details are not yet published in this repository. (If you add a `LICENSE` file, link it here.)
 
 ---
 
