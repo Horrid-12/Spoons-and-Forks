@@ -48,5 +48,6 @@ ehthumbs.db
 desktop.ini
 Architecture.md
 AGENTS.md
-SECURITY.md
+SECURITY-AUDIT.md
+features-list.md
 release.ps1

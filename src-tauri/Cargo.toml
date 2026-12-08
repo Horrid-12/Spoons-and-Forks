@@ -4,6 +4,7 @@ version = "2.0.0"
 description = "Spoons and Forks - Hyper-minimalist Calorie & Macro Tracker"
 authors = ["You"]
 edition = "2021"
+license = "MIT"
 
 [lib]
 name = "spoons_and_forks_lib"
