@@ -47,6 +47,12 @@
 - Browse a collapsible day-by-day Food History archive grouped by logical day and meal
 - Customize daily calorie and macro targets as well as the daily cycle start hour (`0–23`, default `05:00`)
 
+### <img src="./docs/assets/icons/eye.svg" width="16" alt=""> Barcode Scanning (Android)
+
+- Scan packaged-food barcodes live with the camera, photograph a barcode, upload a gallery image, or type the number — decoding (EAN-13/8, UPC-A/E, Code 128/39) happens locally on-device; photos are never uploaded
+- Look up products in Open Food Facts with per-100g / per-100ml / per-serving nutrition kept strictly separate, cached in SQLite for offline logging
+- Set how much you ate (grams, ml, or servings) and the log scales deterministically; unknown barcodes fall back to name search or a clearly-marked manual entry
+
 ### <img src="./docs/assets/icons/history.svg" width="16" alt=""> Statistics & Insights
 
 - Dedicated analytics view with 7-day, 30-day, 90-day, and all-time filters
@@ -93,10 +99,18 @@ Spoons and Forks uses a modern Tauri 2 architecture with a React + TypeScript fr
 ## <img src="./docs/assets/icons/image.svg" width="18" alt=""> Preview
 
 <p align="center">
-  <img src="Icon.png" width="320" alt="Spoons and Forks Application Logo">
+  <img src="./docs/assets/screenshots/desktop-dashboard.jpg" width="820" alt="Spoons and Forks desktop dashboard: AI meal logging, daily macro balance and weekly ledger">
   <br>
-  <sub>Spoons and Forks application identity</sub>
+  <sub>Desktop — dashboard, meal logging and weekly ledger</sub>
 </p>
+
+<table>
+  <tr>
+    <td align="center"><img src="./docs/assets/screenshots/android-dashboard.jpg" width="250" alt="Spoons and Forks on Android: today's nourishment and weekly stats"><br><sub>Android — today's nourishment</sub></td>
+    <td align="center"><img src="./docs/assets/screenshots/android-barcode-decoded.jpg" width="250" alt="Barcode detected from an uploaded image on Android"><br><sub>Android — barcode decoded on-device</sub></td>
+    <td align="center"><img src="./docs/assets/screenshots/android-barcode-confirm.jpg" width="250" alt="Open Food Facts product confirmation with grams eaten and scaled nutrition"><br><sub>Android — product confirmation (Open Food Facts)</sub></td>
+  </tr>
+</table>
 
 ## <img src="./docs/assets/icons/play.svg" width="18" alt=""> Get Started
 
@@ -162,10 +176,17 @@ Meal parsing is configured inside the app under **Settings**:
   ```bash
   npm run build && npm run tauri build
   ```
-- Build Android APK/AAB:
+- Build Android APK (arm64 only, fast path):
   ```bash
-  npx tauri android build
+  npm run android:build     # APK, aarch64 only
+  npm run android:build:aab # AAB (Play Store), aarch64 only
+  npm run android:build:all # all ABIs + APK and AAB (slow, legacy)
   ```
+  Plain `npx tauri android build` compiles all 4 ABIs and produces both
+  formats, which multiplies build time several-fold. For an emulator
+  build, pass `--target x86_64` instead. Release flow: `release.ps1
+  -Android` (see `-AndroidTarget`, `-Aab`, `-NoMinify` for faster local
+  builds without R8).
 
 ### Android Layout Preview (Desktop)
 

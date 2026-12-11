@@ -9,6 +9,9 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "android:build": "tauri android build --target aarch64 --apk",
+    "android:build:aab": "tauri android build --target aarch64 --aab",
+    "android:build:all": "tauri android build",
     "test:barcode": "esbuild tests/barcode.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/barcode-test.mjs && node node_modules/.cache/barcode-test.mjs"
   },
   "dependencies": {
