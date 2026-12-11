@@ -3,6 +3,8 @@ import { X, Loader2 } from 'lucide-react';
 import { AnimatedModal } from './AnimatedModal';
 import { supabase } from '../lib/supabaseClient';
 import { signInWithGoogle } from '../lib/oauth';
+import { signInWithGoogleNative } from '../lib/googleAuth';
+import { isAndroid } from '../lib/platform';
 import { Ornament } from './decor';
 
 interface AuthModalProps { isOpen: boolean; onClose: () => void; onAuthChange: () => void; externalError?: string; }
@@ -36,7 +38,16 @@ export const AuthModal = ({ isOpen, onClose, onAuthChange, externalError }: Auth
 
   const handleGoogle = async () => {
     setLoading(true); setError('');
-    try { await signInWithGoogle(); onClose(); }
+    try {
+      if (isAndroid()) {
+        await signInWithGoogleNative();
+        onAuthChange();
+        onClose();
+      } else {
+        await signInWithGoogle();
+        onClose();
+      }
+    }
     catch (err) { setError(err instanceof Error ? err.message : 'Google sign-in failed'); }
     finally { setLoading(false); }
   };

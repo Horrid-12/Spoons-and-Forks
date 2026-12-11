@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import { isAndroid } from './platform';
 
 const OAUTH_SCHEME = 'spoonsandforks';
 const OAUTH_REDIRECT = `${OAUTH_SCHEME}://auth-callback`;
@@ -49,9 +50,9 @@ async function completeOAuthRedirect(url: string): Promise<void> {
   throw new Error('OAuth redirect carried no session');
 }
 
-/** Listens for the OAuth deep link inside Tauri. Returns an unsubscribe function. */
+/** Listens for the OAuth deep link inside Tauri on desktop. Returns an unsubscribe function. */
 export function listenForOAuthRedirect(onError: (message: string) => void): () => void {
-  if (!isTauri()) return () => {};
+  if (!isTauri() || isAndroid()) return () => {};
 
   let cancelled = false;
   let unlisten: (() => void) | undefined;
