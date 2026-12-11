@@ -122,6 +122,18 @@ Create `.env` from `.env.example` with the following variables (required when bu
 |---|---|---|
 | `VITE_SUPABASE_URL` | Yes | Supabase project URL |
 | `VITE_SUPABASE_KEY` | Yes | Supabase anon/public key |
+| `VITE_GOOGLE_WEB_CLIENT_ID` | Android only | Google **Web** OAuth client ID (never the client secret). Used as `serverClientId` for native Google Sign-In |
+
+### Google Sign-In Setup
+
+Desktop uses the browser + `spoonsandforks://auth-callback` deep-link flow. Android uses Credential Manager and returns a Google ID token, which the app exchanges with `supabase.auth.signInWithIdToken` — no client secret is shipped.
+
+1. **Google Cloud Console** (same project as the Supabase Google provider):
+   - Use the existing **Web** OAuth client as `VITE_GOOGLE_WEB_CLIENT_ID` and as the Supabase provider client ID. Its authorized redirect URI must be `https://<project-ref>.supabase.co/auth/v1/callback`.
+   - Add an **Android** OAuth client with package name `com.spoonsandforks.app` and the SHA-1 of your signing key. Credential Manager refuses ID-token requests for unregistered package + certificate pairs. Register both the debug key (`%USERPROFILE%\.android\debug.keystore`) and the release key (`src-tauri/release-key.jks`).
+2. **Supabase** → Authentication → Providers → Google: client ID/secret configured (the Web client's).
+3. **Supabase** → Authentication → URL Configuration → Redirect URLs: `spoonsandforks://auth-callback` and the local dev origin.
+4. Never merge accounts client-side. Google accounts whose email differs from an existing account stay separate users; use `linkIdentity` explicitly if linking is ever needed.
 
 ### AI Provider Setup
 
