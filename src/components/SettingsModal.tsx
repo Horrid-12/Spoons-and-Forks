@@ -14,7 +14,7 @@ import { Ornament, CitrusIcon } from './decor';
 interface SettingsModalProps {
   isOpen: boolean; onClose: () => void; settings: Settings;
   onSave: (newSettings: Settings | ((prev: Settings) => Settings)) => void | Promise<void>;
-  syncStatus: string; syncError: string; user: UserType | null; onSync: () => Promise<void>; onAuthChange: () => void;
+  syncStatus: string; syncError: string; user: UserType | null; onSync: () => Promise<void>; onAuthChange: () => void; onOpenAuth: () => void;
   onThemeChange: (mode: ThemeMode) => void;
 }
 
@@ -30,7 +30,7 @@ const ColorRow = ({ label, value, onChange }: { label: string; value: string; on
   </div>
 );
 
-export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, syncError, user, onSync, onAuthChange, onThemeChange }: SettingsModalProps) => {
+export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, syncError, user, onSync, onAuthChange, onOpenAuth, onThemeChange }: SettingsModalProps) => {
   const [localSettings, setLocalSettings] = useState<Settings>(settings);
   const [showKey, setShowKey] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -118,7 +118,7 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
                   <button onClick={handleSignOut} disabled={signingOut} className="px-4 py-2.5 text-xs rounded-xl disabled:opacity-50" style={{ border: '1px solid var(--outlineVariant)', color: 'var(--error, #B3261E)' }}><LogOut className="w-3.5 h-3.5 inline mr-1" />Sign out</button>
                 </>
               ) : (
-                <button onClick={onAuthChange} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl" style={{ background: 'var(--primary)', color: 'var(--onPrimary)' }}><User className="w-3.5 h-3.5" />Sign in</button>
+                <button onClick={onOpenAuth} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl" style={{ background: 'var(--primary)', color: 'var(--onPrimary)' }}><User className="w-3.5 h-3.5" />Sign in</button>
               )}
             </div>
           </div>

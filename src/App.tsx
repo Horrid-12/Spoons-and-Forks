@@ -395,6 +395,7 @@ function App() {
         user={user}
         onSync={handleRefresh}
         onAuthChange={handleAuthChange}
+        onOpenAuth={() => { setIsSettingsOpen(false); setIsAuthOpen(true); }}
         onThemeChange={setThemeMode}
       />
 
