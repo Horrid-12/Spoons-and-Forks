@@ -3,7 +3,7 @@ import { X, Loader2 } from 'lucide-react';
 import { AnimatedModal } from './AnimatedModal';
 import { supabase } from '../lib/supabaseClient';
 import { signInWithGoogle } from '../lib/oauth';
-import { signInWithGoogleNative } from '../lib/googleAuth';
+import { signInWithGoogleNative, isGoogleSignInCancelled } from '../lib/googleAuth';
 import { isAndroid } from '../lib/platform';
 import { Ornament } from './decor';
 
@@ -40,13 +40,18 @@ export const AuthModal = ({ isOpen, onClose, onAuthChange, externalError }: Auth
     setLoading(true); setError('');
     try {
       if (isAndroid()) {
-        await signInWithGoogleNative();
-        onAuthChange();
-        onClose();
-      } else {
-        await signInWithGoogle();
-        onClose();
+        try {
+          await signInWithGoogleNative();
+          onAuthChange(); onClose();
+          return;
+        } catch (err) {
+          // Consent-screen test lists, missing Play Services, or Play errors: fall back to browser.
+          if (isGoogleSignInCancelled(err)) throw err;
+          console.warn('[google] native sign-in failed, falling back to browser:', err);
+        }
       }
+      await signInWithGoogle();
+      onClose();
     }
     catch (err) { setError(err instanceof Error ? err.message : 'Google sign-in failed'); }
     finally { setLoading(false); }

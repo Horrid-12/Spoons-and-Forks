@@ -126,7 +126,7 @@ Create `.env` from `.env.example` with the following variables (required when bu
 
 ### Google Sign-In Setup
 
-Desktop uses the browser + `spoonsandforks://auth-callback` deep-link flow. Android uses Credential Manager and returns a Google ID token, which the app exchanges with `supabase.auth.signInWithIdToken` — no client secret is shipped.
+Desktop uses the browser + `spoonsandforks://auth-callback` deep-link flow. Android uses Credential Manager and returns a Google ID token, which the app exchanges with `supabase.auth.signInWithIdToken` — no client secret is shipped. If native sign-in fails (for example an account outside the OAuth consent screen's test users), Android automatically falls back to the same browser + deep-link flow.
 
 1. **Google Cloud Console** (same project as the Supabase Google provider):
    - Use the existing **Web** OAuth client as `VITE_GOOGLE_WEB_CLIENT_ID` and as the Supabase provider client ID. Its authorized redirect URI must be `https://<project-ref>.supabase.co/auth/v1/callback`.

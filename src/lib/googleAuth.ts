@@ -16,6 +16,12 @@ function tokenAudience(idToken: string): string | undefined {
   }
 }
 
+/** Credential Manager reports a user-cancelled picker separately; that should not trigger a browser fallback. */
+export function isGoogleSignInCancelled(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return /cancel/i.test(message);
+}
+
 /**
  * Native Android sign-in: Credential Manager returns a Google ID token, which is
  * exchanged for a Supabase session with `signInWithIdToken`. No client secret involved.
