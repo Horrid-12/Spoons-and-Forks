@@ -13,6 +13,8 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.108.0",
     "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/plugin-deep-link": "^2.6.3",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "@tauri-apps/plugin-sql": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.10.1",
     "class-variance-authority": "^0.7.0",

@@ -11,6 +11,8 @@
     "sql:allow-select",
     "sql:allow-close",
     "m3:default",
+    "deep-link:default",
+    "opener:default",
     "updater:default",
     "updater:allow-check",
     "updater:allow-download-and-install"
