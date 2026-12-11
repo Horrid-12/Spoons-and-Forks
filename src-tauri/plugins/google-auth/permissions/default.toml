@@ -1,0 +1,3 @@
+[default]
+description = "Allows native Google Sign-In on Android"
+permissions = ["allow-sign-in"]

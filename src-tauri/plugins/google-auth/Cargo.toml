@@ -1,0 +1,15 @@
+[package]
+name = "tauri-plugin-google-auth"
+version = "0.1.0"
+description = "Native Google Sign-In (Credential Manager) for Tauri on Android"
+edition = "2021"
+license = "MIT"
+links = "tauri-plugin-google-auth"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
