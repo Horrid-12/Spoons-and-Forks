@@ -17,6 +17,7 @@ import { normalizeAiSettings } from './lib/ai';
 import { planLegacySplits } from './lib/legacySplit';
 import { supabase } from './lib/supabaseClient';
 import { isAndroid } from './lib/platform';
+import { listenForOAuthRedirect } from './lib/oauth';
 import type { User } from '@supabase/supabase-js';
 import { PullToRefresh } from './components/PullToRefresh';
 import { SectionTitle, Ornament } from './components/decor';
@@ -43,6 +44,7 @@ function App() {
   const [updateVersion, setUpdateVersion] = useState('');
   const [synced, setSynced] = useState(0);
   const [syncError, setSyncError] = useState('');
+  const [authError, setAuthError] = useState('');
   const [syncStatus, setSyncStatus] = useState('');
   const syncLockRef = useRef(Promise.resolve());
   const settingsRef = useRef(settings);
@@ -137,6 +139,13 @@ function App() {
         }
       }).catch(() => {});
     }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    return listenForOAuthRedirect(message => {
+      setAuthError(message);
+      setIsAuthOpen(true);
+    });
   }, []);
 
   useEffect(() => {
@@ -400,8 +409,9 @@ function App() {
 
       <AuthModal
         isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
+        onClose={() => { setIsAuthOpen(false); setAuthError(''); }}
         onAuthChange={handleAuthChange}
+        externalError={authError}
       />
 
       {import.meta.env.DEV && <AndroidPreview />}
