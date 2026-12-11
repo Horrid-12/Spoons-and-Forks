@@ -8,6 +8,11 @@
     "core:default",
     "deep-link:default",
     "opener:default",
-    "google-auth:default"
+    "google-auth:default",
+    "sql:default",
+    "sql:allow-load",
+    "sql:allow-execute",
+    "sql:allow-select",
+    "sql:allow-close"
   ]
 }

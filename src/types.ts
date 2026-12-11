@@ -9,6 +9,11 @@ export interface FoodEntry {
   carbs: number;
   fat: number;
   mealType: MealType;
+  // Barcode provenance (absent on pre-barcode entries).
+  barcode?: string;
+  nutritionSource?: 'openfoodfacts' | 'manual';
+  nutritionBasis?: '100g' | '100ml' | 'serving';
+  consumedAmount?: number;
 }
 
 export interface MacroTargets {

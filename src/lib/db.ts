@@ -9,6 +9,7 @@ import {
 import { DEFAULT_SETTINGS } from './defaults';
 import { deriveDarkPalette, migrateThemeMode, normalizeThemeMode } from './theme';
 import { inferMealType, normalizeMealType } from './mealType';
+import type { BarcodeProduct } from './barcode';
 
 const DB_URL = 'sqlite:spoons-and-forks.db';
 
@@ -63,6 +64,34 @@ async function migrate(db: Database): Promise<void> {
     CREATE TABLE IF NOT EXISTS settings (
       key   TEXT PRIMARY KEY,
       value TEXT NOT NULL
+    )
+  `);
+
+  // Barcode provenance columns (nullable; old rows stay NULL). Each ALTER is
+  // attempted independently — a duplicate-column error means it exists.
+  for (const [column, type] of [
+    ['barcode', 'TEXT'],
+    ['nutrition_source', 'TEXT'],
+    ['nutrition_basis', 'TEXT'],
+    ['consumed_amount', 'REAL'],
+  ] as const) {
+    try {
+      await db.execute(`ALTER TABLE entries ADD COLUMN ${column} ${type}`);
+    } catch { /* column already present */ }
+  }
+
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS cached_products (
+      barcode          TEXT PRIMARY KEY,
+      product_name     TEXT NOT NULL,
+      brand            TEXT,
+      image_url        TEXT,
+      serving_size     TEXT,
+      nutrition_json   TEXT NOT NULL,
+      ingredients      TEXT,
+      source           TEXT NOT NULL,
+      source_updated_at INTEGER,
+      cached_at        INTEGER NOT NULL
     )
   `);
 }
@@ -206,10 +235,14 @@ interface EntryRow {
   carbs: number;
   fat: number;
   meal_type?: string;
+  barcode?: string | null;
+  nutrition_source?: string | null;
+  nutrition_basis?: string | null;
+  consumed_amount?: number | null;
 }
 
 function rowToEntry(r: EntryRow): FoodEntry {
-  return {
+  const entry: FoodEntry = {
     id: r.id,
     timestamp: Number(r.timestamp),
     description: r.description,
@@ -219,13 +252,25 @@ function rowToEntry(r: EntryRow): FoodEntry {
     fat: Number(r.fat),
     mealType: normalizeMealType(r.meal_type, Number(r.timestamp)),
   };
+  if (r.barcode) entry.barcode = r.barcode;
+  if (r.nutrition_source === 'openfoodfacts' || r.nutrition_source === 'manual') {
+    entry.nutritionSource = r.nutrition_source;
+  }
+  if (r.nutrition_basis === '100g' || r.nutrition_basis === '100ml' || r.nutrition_basis === 'serving') {
+    entry.nutritionBasis = r.nutrition_basis;
+  }
+  if (r.consumed_amount !== null && r.consumed_amount !== undefined) {
+    entry.consumedAmount = Number(r.consumed_amount);
+  }
+  return entry;
 }
 
 export async function loadEntries(): Promise<FoodEntry[]> {
   return withDbLock(async () => {
     const db = await getDb();
     const rows = await db.select<EntryRow[]>(
-      `SELECT id, timestamp, description, calories, protein, carbs, fat, meal_type
+      `SELECT id, timestamp, description, calories, protein, carbs, fat, meal_type,
+              barcode, nutrition_source, nutrition_basis, consumed_amount
        FROM entries ORDER BY timestamp DESC`
     );
     return rows.map(rowToEntry);
@@ -254,7 +299,7 @@ export async function pushLocalToSupabase(): Promise<{ pushed: number; errors: s
     const local = await loadEntries();
     const localIds = new Set(local.map(e => e.id));
 
-    const withMealType = local.map(e => ({
+    const withBarcode = local.map(e => ({
       id: e.id,
       user_id: user.id,
       timestamp: e.timestamp,
@@ -264,13 +309,17 @@ export async function pushLocalToSupabase(): Promise<{ pushed: number; errors: s
       carbs: Number(e.carbs),
       fat: Number(e.fat),
       meal_type: e.mealType,
+      barcode: e.barcode ?? null,
+      nutrition_source: e.nutritionSource ?? null,
+      nutrition_basis: e.nutritionBasis ?? null,
+      consumed_amount: e.consumedAmount ?? null,
     }));
-    const withoutMealType = withMealType.map(({ meal_type, ...row }) => row);
-    const rows = withMealType;
+    const withoutMealType = withBarcode.map(({ meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount, ...row }) => row);
+    const rows = withBarcode;
 
     if (rows.length > 0) {
       let { error } = await supabase.from('entries').upsert(rows, { onConflict: 'id' });
-      if (error && /meal_type/.test(error.message)) {
+      if (error && /(meal_type|barcode|nutrition_|consumed_)/.test(error.message)) {
         ({ error } = await supabase.from('entries').upsert(withoutMealType, { onConflict: 'id' }));
       }
       if (error) {
@@ -334,10 +383,14 @@ export async function syncToSupabase(entry: FoodEntry, action: 'insert' | 'updat
         carbs: Number(entry.carbs),
         fat: Number(entry.fat),
         meal_type: entry.mealType,
+        barcode: entry.barcode ?? null,
+        nutrition_source: entry.nutritionSource ?? null,
+        nutrition_basis: entry.nutritionBasis ?? null,
+        consumed_amount: entry.consumedAmount ?? null,
       };
       let { error } = await supabase.from('entries').upsert(row, { onConflict: 'id' });
-      if (error && /meal_type/.test(error.message)) {
-        const { meal_type, ...legacyRow } = row;
+      if (error && /(meal_type|barcode|nutrition_|consumed_)/.test(error.message)) {
+        const { meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount, ...legacyRow } = row;
         ({ error } = await supabase.from('entries').upsert(legacyRow, { onConflict: 'id' }));
       }
       if (error) console.warn('[sync] Supabase upsert failed:', error.message, error.code);
@@ -351,9 +404,10 @@ export async function insertEntry(e: FoodEntry): Promise<void> {
   await withDbLock(async () => {
     const db = await getDb();
     await db.execute(
-      `INSERT INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [e.id, e.timestamp, e.description, e.calories, e.protein, e.carbs, e.fat, e.mealType]
+      `INSERT INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type,barcode,nutrition_source,nutrition_basis,consumed_amount)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [e.id, e.timestamp, e.description, e.calories, e.protein, e.carbs, e.fat, e.mealType,
+       e.barcode ?? null, e.nutritionSource ?? null, e.nutritionBasis ?? null, e.consumedAmount ?? null]
     );
   });
   await syncToSupabase(e, 'insert');
@@ -383,6 +437,10 @@ export async function updateEntryById(id: string, patch: Partial<FoodEntry>): Pr
       ['carbs', 'carbs'],
       ['fat', 'fat'],
       ['mealType', 'meal_type'],
+      ['barcode', 'barcode'],
+      ['nutritionSource', 'nutrition_source'],
+      ['nutritionBasis', 'nutrition_basis'],
+      ['consumedAmount', 'consumed_amount'],
     ] as const;
     for (const [key, column] of columns) {
       if (patch[key] !== undefined) {
@@ -416,7 +474,7 @@ export async function pullFromSupabase(): Promise<{ pulled: number; deleted: num
     return await withDbLock(async () => {
       const db = await getDb();
       const localRows = await db.select<EntryRow[]>(
-        `SELECT id, timestamp, meal_type FROM entries`
+        `SELECT id, timestamp, meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount FROM entries`
       );
       const localById = new Map(localRows.map(row => [row.id, row]));
       const remoteIds = new Set<string>(remote.map(r => r.id));
@@ -434,11 +492,15 @@ export async function pullFromSupabase(): Promise<{ pulled: number; deleted: num
         );
         const timestamp = local ? Number(local.timestamp) : Number(r.timestamp);
         const result = await db.execute(
-          `INSERT OR REPLACE INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+          `INSERT OR REPLACE INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type,barcode,nutrition_source,nutrition_basis,consumed_amount)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
           [
             r.id, timestamp, r.description, r.calories, r.protein, r.carbs, r.fat,
             mealType,
+            (r as Record<string, unknown>).barcode ?? local?.barcode ?? null,
+            (r as Record<string, unknown>).nutrition_source ?? local?.nutrition_source ?? null,
+            (r as Record<string, unknown>).nutrition_basis ?? local?.nutrition_basis ?? null,
+            (r as Record<string, unknown>).consumed_amount ?? local?.consumed_amount ?? null,
           ]
         );
         if (result.rowsAffected > 0) pulled++;
@@ -553,4 +615,49 @@ export async function importFromLocalStorage(): Promise<boolean> {
     localStorage.removeItem('spoons-and-forks-settings');
   }
   return imported;
+}
+
+// --- Barcode product cache (Open Food Facts) ---
+
+interface CachedProductRow {
+  nutrition_json: string;
+  cached_at: number;
+}
+
+export async function getCachedProduct(barcode: string): Promise<BarcodeProduct | null> {
+  return withDbLock(async () => {
+    const db = await getDb();
+    const rows = await db.select<CachedProductRow[]>(
+      `SELECT nutrition_json, cached_at FROM cached_products WHERE barcode = $1`, [barcode]
+    );
+    if (rows.length === 0) return null;
+    try { return JSON.parse(rows[0].nutrition_json) as BarcodeProduct; } catch { return null; }
+  });
+}
+
+export async function getCachedProductAt(barcode: string): Promise<number | null> {
+  return withDbLock(async () => {
+    const db = await getDb();
+    const rows = await db.select<{ cached_at: number }[]>(
+      `SELECT cached_at FROM cached_products WHERE barcode = $1`, [barcode]
+    );
+    return rows.length ? Number(rows[0].cached_at) : null;
+  });
+}
+
+export async function putCachedProduct(p: BarcodeProduct): Promise<void> {
+  await withDbLock(async () => {
+    const db = await getDb();
+    await db.execute(
+      `INSERT INTO cached_products(barcode,product_name,brand,image_url,serving_size,nutrition_json,ingredients,source,source_updated_at,cached_at)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       ON CONFLICT(barcode) DO UPDATE SET
+         product_name=excluded.product_name, brand=excluded.brand, image_url=excluded.image_url,
+         serving_size=excluded.serving_size, nutrition_json=excluded.nutrition_json,
+         ingredients=excluded.ingredients, source=excluded.source,
+         source_updated_at=excluded.source_updated_at, cached_at=excluded.cached_at`,
+      [p.barcode, p.name, p.brand ?? null, p.imageUrl ?? null, p.servingSize ?? null,
+       JSON.stringify(p), p.ingredients ?? null, p.source, null, Date.now()]
+    );
+  });
 }

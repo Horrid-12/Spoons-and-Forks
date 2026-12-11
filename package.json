@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test:barcode": "esbuild tests/barcode.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/barcode-test.mjs && node node_modules/.cache/barcode-test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.108.0",
@@ -17,6 +18,8 @@
     "@tauri-apps/plugin-opener": "^2.7.3",
     "@tauri-apps/plugin-sql": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.10.1",
+    "@zxing/browser": "^0.2.1",
+    "@zxing/library": "^0.23.0",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
     "lucide-react": "^0.395.0",
