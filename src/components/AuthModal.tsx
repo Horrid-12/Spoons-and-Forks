@@ -7,9 +7,9 @@ import { signInWithGoogleNative, isGoogleSignInCancelled } from '../lib/googleAu
 import { isAndroid } from '../lib/platform';
 import { Ornament } from './decor';
 
-interface AuthModalProps { isOpen: boolean; onClose: () => void; onAuthChange: () => void; externalError?: string; }
+interface AuthModalProps { isOpen: boolean; onClose: () => void; onAuthChange: () => void; externalError?: string; hideClose?: boolean; }
 
-export const AuthModal = ({ isOpen, onClose, onAuthChange, externalError }: AuthModalProps) => {
+export const AuthModal = ({ isOpen, onClose, onAuthChange, externalError, hideClose }: AuthModalProps) => {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -61,7 +61,7 @@ export const AuthModal = ({ isOpen, onClose, onAuthChange, externalError }: Auth
     <AnimatedModal isOpen={isOpen} className="max-w-sm rounded-2xl p-6" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--outlineVariant)' }}>
       <div className="flex items-center justify-between mb-5">
         <div><p className="coastal-kicker mb-0.5 flex items-center gap-1.5"><Ornament className="w-2 h-2" style={{ color: 'var(--citrus)' }} />Welcome to the table</p><h2 className="text-xl font-semibold">Your account</h2></div>
-        <button onClick={onClose} style={{ color: 'var(--onSurfaceVariant)' }} aria-label="Close"><X className="w-4 h-4" /></button>
+        {!hideClose && <button onClick={onClose} style={{ color: 'var(--onSurfaceVariant)' }} aria-label="Close"><X className="w-4 h-4" /></button>}
       </div>
       <button type="button" onClick={handleGoogle} disabled={loading} className="w-full font-semibold text-sm rounded-xl py-3 mb-4 disabled:opacity-50 flex items-center justify-center gap-2" style={{ background: 'var(--surfaceContainerLowest)', border: '1px solid var(--outlineVariant)', color: 'var(--onSurface)' }}>
         <svg viewBox="0 0 24 24" className="w-4 h-4" aria-hidden="true">

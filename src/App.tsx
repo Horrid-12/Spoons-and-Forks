@@ -37,6 +37,7 @@ function App() {
   const [view, setView] = useState<'dashboard' | 'statistics'>('dashboard');
   const [imported, setImported] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [m3Ready, setM3Ready] = useState(false);
   const [syncReady, setSyncReady] = useState(false);
   const [systemPrefersDark, setSystemPrefersDark] = useState(false);
@@ -150,6 +151,7 @@ function App() {
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      setAuthChecked(true);
       if (event === 'SIGNED_IN' && session?.user) {
         setUser(session.user);
         await syncLockRef.current;
@@ -169,9 +171,9 @@ function App() {
         syncLockRef.current = syncOp.then(() => {}, () => {});
         await syncOp;
         setSyncReady(true);
-      } else if (event === 'SIGNED_OUT') {
-        setUser(null);
-        setSyncStatus('');
+      } else if (event === 'SIGNED_OUT' || event === 'INITIAL_SESSION') {
+        setUser(session?.user ?? null);
+        if (!session?.user) setSyncStatus('');
       }
     });
 
@@ -194,7 +196,7 @@ function App() {
         syncLockRef.current = syncOp.then(() => {}, () => {});
         await syncOp;
       }
-    }).finally(() => setSyncReady(true));
+    }).finally(() => { setAuthChecked(true); setSyncReady(true); });
     importFromLocalStorage().then(did => { if (did) setImported(true); });
 
     return () => subscription.unsubscribe();
@@ -202,6 +204,7 @@ function App() {
 
   const handleAuthChange = useCallback(async () => {
     const { data } = await supabase.auth.getUser();
+    setAuthChecked(true);
     setUser(data.user ?? null);
     setSynced(0);
     setSyncError('');
@@ -290,7 +293,7 @@ function App() {
     setSettings(prev => prev ? { ...prev, themeMode: mode } : prev);
   }, [setSettings]);
 
-  if (settingsLoading || logLoading || !settings || (isAndroid() && settings.useSystemTheme && !m3Ready)) {
+  if (!authChecked || settingsLoading || logLoading || !settings || (isAndroid() && settings.useSystemTheme && !m3Ready)) {
     return (
       <div className="min-h-screen flex items-center justify-center font-mono text-[10px] uppercase tracking-widest" style={{ backgroundColor: 'var(--bg, #FFFFFF)', color: 'var(--onBackground, #25345B)' }}>
         Getting the table ready...
@@ -300,6 +303,14 @@ function App() {
 
   const useM3 = isAndroid() && settings.useSystemTheme;
   const containerStyle = (useM3 ? {} : getThemeVars(settings)) as CSSProperties;
+
+  if (!user) {
+    return (
+      <div style={{ ...containerStyle, backgroundColor: useM3 ? 'var(--background)' : 'var(--bg, var(--background))', color: useM3 ? 'var(--onBackground)' : 'var(--font, var(--onBackground))', fontFamily: "'Epilogue', sans-serif" }} className="coastal-app min-h-screen">
+        <AuthModal isOpen hideClose onClose={() => {}} onAuthChange={handleAuthChange} externalError={authError} />
+      </div>
+    );
+  }
 
   return (
     <div style={{ ...containerStyle, backgroundColor: useM3 ? 'var(--background)' : 'var(--bg, var(--background))', color: useM3 ? 'var(--onBackground)' : 'var(--font, var(--onBackground))', fontFamily: "'Epilogue', sans-serif" }} className="coastal-app min-h-screen">

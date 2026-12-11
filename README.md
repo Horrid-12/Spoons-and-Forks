@@ -65,12 +65,12 @@
 ### <img src="./docs/assets/icons/database.svg" width="16" alt=""> Local-First Storage
 
 - SQLite backend (`spoons-and-forks.db`) via Tauri SQL plugin for offline access
-- No account required to log and store entries on your device
+- Entries stored locally in SQLite; an account is required to use the app
 - Meal descriptions are sent only to your active AI provider when logging (or to the configured fallback provider if the primary fails, plus a one-time startup migration for legacy comma-separated entries when an AI key is configured)
 
 ### <img src="./docs/assets/icons/cloud.svg" width="16" alt=""> Sync, Cloud Backup & Updates
 
-- Optional email/password authentication and pull-then-push sync via Supabase, plus pull-to-refresh
+- Required sign-in (email/password or Google); signed-out users see only the login screen. Pull-then-push sync via Supabase after sign-in, plus pull-to-refresh
 - In-app update checks via Tauri Updater on desktop (verified against GitHub Releases) and release links on Android
 
 ### <img src="./docs/assets/icons/devices.svg" width="16" alt=""> Cross-Platform
