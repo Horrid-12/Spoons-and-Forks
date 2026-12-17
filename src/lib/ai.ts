@@ -337,14 +337,13 @@ const modelsFor = (provider: AiProvider, ai: StoredAiSettings): string[] => {
 };
 
 /**
- * Estimate one item. The configured provider is tried first; if it is
- * unavailable, the other provider's key (when present) is used as a fallback.
- * Only transient failures are retried, and capacity failures skip siblings.
+ * Send a prompt through the configured AI provider with the same model and
+ * provider failover used for estimates. Returns raw model text.
  */
-const parseSingleFood = async (
-  text: string,
-  settings: StoredAiSettings,
-): Promise<ParsedFoodItem> => {
+export const generateAiText = async (
+  prompt: string,
+  settings: Partial<StoredAiSettings>,
+): Promise<{ text: string; provider: AiProvider }> => {
   const ai = normalizeAiSettings(settings);
   const primary = ai.aiProvider;
   const secondary: AiProvider = primary === 'groq' ? 'gemini' : 'groq';
@@ -363,7 +362,6 @@ const parseSingleFood = async (
     throw new Error('No AI API key configured. Add a Groq key (recommended) or a Gemini key in Settings.');
   }
 
-  const prompt = buildPrompt(text);
   let lastFailure = '';
   let attempts = 0;
 
@@ -378,7 +376,7 @@ const parseSingleFood = async (
         attempts++;
         try {
           const output = await requestText({ ...plan, model }, prompt);
-          return parseMacroResponse(output, text, plan.provider)[0];
+          return { text: output, provider: plan.provider };
         } catch (error) {
           if (error instanceof AiHttpError && (error.status === 401 || error.status === 403)) {
             lastFailure = error.message;
@@ -416,6 +414,19 @@ const parseSingleFood = async (
     `${subject} temporarily unavailable after ${attempts} ${attempts === 1 ? 'attempt' : 'attempts'}. ` +
     `${lastFailure.slice(0, 140)} Try again in a minute, or switch providers in Settings.`,
   );
+};
+
+/**
+ * Estimate one item. The configured provider is tried first; if it is
+ * unavailable, the other provider's key (when present) is used as a fallback.
+ * Only transient failures are retried, and capacity failures skip siblings.
+ */
+const parseSingleFood = async (
+  text: string,
+  settings: StoredAiSettings,
+): Promise<ParsedFoodItem> => {
+  const { text: output, provider } = await generateAiText(buildPrompt(text), settings);
+  return parseMacroResponse(output, text, provider)[0];
 };
 
 /**

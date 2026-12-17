@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS } from './defaults';
 import { deriveDarkPalette, migrateThemeMode, normalizeThemeMode } from './theme';
 import { inferMealType, normalizeMealType } from './mealType';
 import type { BarcodeProduct } from './barcode';
+import type { CacheRecord, ResolutionCache } from './nutrition/types';
 
 const DB_URL = 'sqlite:spoons-and-forks.db';
 
@@ -74,6 +75,11 @@ async function migrate(db: Database): Promise<void> {
     ['nutrition_source', 'TEXT'],
     ['nutrition_basis', 'TEXT'],
     ['consumed_amount', 'REAL'],
+    ['confidence', 'TEXT'],
+    ['source_name', 'TEXT'],
+    ['source_url', 'TEXT'],
+    ['resolution_method', 'TEXT'],
+    ['evidence_json', 'TEXT'],
   ] as const) {
     try {
       await db.execute(`ALTER TABLE entries ADD COLUMN ${column} ${type}`);
@@ -92,6 +98,16 @@ async function migrate(db: Database): Promise<void> {
       source           TEXT NOT NULL,
       source_updated_at INTEGER,
       cached_at        INTEGER NOT NULL
+    )
+  `);
+
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS nutrition_cache (
+      cache_key    TEXT PRIMARY KEY,
+      payload_json TEXT NOT NULL,
+      source_type  TEXT NOT NULL,
+      fetched_at   INTEGER NOT NULL,
+      expires_at   INTEGER NOT NULL
     )
   `);
 }
@@ -179,6 +195,7 @@ async function saveSettingsRaw(db: Database, s: Settings): Promise<void> {
     ['groqModel', normalizeGroqModel(s.groqModel)],
     ['geminiApiKey', s.geminiApiKey],
     ['geminiModel', normalizeGeminiModel(s.geminiModel)],
+    ['usdaApiKey', s.usdaApiKey ?? ''],
     ['targets', s.targets],
     ['useSystemTheme', s.useSystemTheme],
     ['themeMode', normalizeThemeMode(s.themeMode)],
@@ -239,6 +256,17 @@ interface EntryRow {
   nutrition_source?: string | null;
   nutrition_basis?: string | null;
   consumed_amount?: number | null;
+  confidence?: string | null;
+  source_name?: string | null;
+  source_url?: string | null;
+  resolution_method?: string | null;
+  evidence_json?: string | null;
+}
+
+const CONFIDENCE_VALUES = new Set(['verified', 'strong', 'estimated', 'ambiguous']);
+
+function strOrUndef(v: string | null | undefined): string | undefined {
+  return typeof v === 'string' && v ? v : undefined;
 }
 
 function rowToEntry(r: EntryRow): FoodEntry {
@@ -262,6 +290,15 @@ function rowToEntry(r: EntryRow): FoodEntry {
   if (r.consumed_amount !== null && r.consumed_amount !== undefined) {
     entry.consumedAmount = Number(r.consumed_amount);
   }
+  if (r.confidence && CONFIDENCE_VALUES.has(r.confidence)) entry.confidence = r.confidence as FoodEntry['confidence'];
+  const sourceName = strOrUndef(r.source_name);
+  if (sourceName) entry.sourceName = sourceName;
+  const sourceUrl = strOrUndef(r.source_url);
+  if (sourceUrl) entry.sourceUrl = sourceUrl;
+  const method = strOrUndef(r.resolution_method);
+  if (method) entry.resolutionMethod = method;
+  const evidence = strOrUndef(r.evidence_json);
+  if (evidence) entry.evidenceJson = evidence;
   return entry;
 }
 
@@ -270,7 +307,8 @@ export async function loadEntries(): Promise<FoodEntry[]> {
     const db = await getDb();
     const rows = await db.select<EntryRow[]>(
       `SELECT id, timestamp, description, calories, protein, carbs, fat, meal_type,
-              barcode, nutrition_source, nutrition_basis, consumed_amount
+              barcode, nutrition_source, nutrition_basis, consumed_amount,
+              confidence, source_name, source_url, resolution_method, evidence_json
        FROM entries ORDER BY timestamp DESC`
     );
     return rows.map(rowToEntry);
@@ -313,13 +351,18 @@ export async function pushLocalToSupabase(): Promise<{ pushed: number; errors: s
       nutrition_source: e.nutritionSource ?? null,
       nutrition_basis: e.nutritionBasis ?? null,
       consumed_amount: e.consumedAmount ?? null,
+      confidence: e.confidence ?? null,
+      source_name: e.sourceName ?? null,
+      source_url: e.sourceUrl ?? null,
+      resolution_method: e.resolutionMethod ?? null,
+      evidence_json: e.evidenceJson ?? null,
     }));
-    const withoutMealType = withBarcode.map(({ meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount, ...row }) => row);
+    const withoutMealType = withBarcode.map(({ meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount, confidence, source_name, source_url, resolution_method, evidence_json, ...row }) => row);
     const rows = withBarcode;
 
     if (rows.length > 0) {
       let { error } = await supabase.from('entries').upsert(rows, { onConflict: 'id' });
-      if (error && /(meal_type|barcode|nutrition_|consumed_)/.test(error.message)) {
+      if (error && /(meal_type|barcode|nutrition_|consumed_|confidence|source_name|source_url|resolution_method|evidence_json)/.test(error.message)) {
         ({ error } = await supabase.from('entries').upsert(withoutMealType, { onConflict: 'id' }));
       }
       if (error) {
@@ -387,10 +430,15 @@ export async function syncToSupabase(entry: FoodEntry, action: 'insert' | 'updat
         nutrition_source: entry.nutritionSource ?? null,
         nutrition_basis: entry.nutritionBasis ?? null,
         consumed_amount: entry.consumedAmount ?? null,
+        confidence: entry.confidence ?? null,
+        source_name: entry.sourceName ?? null,
+        source_url: entry.sourceUrl ?? null,
+        resolution_method: entry.resolutionMethod ?? null,
+        evidence_json: entry.evidenceJson ?? null,
       };
       let { error } = await supabase.from('entries').upsert(row, { onConflict: 'id' });
-      if (error && /(meal_type|barcode|nutrition_|consumed_)/.test(error.message)) {
-        const { meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount, ...legacyRow } = row;
+      if (error && /(meal_type|barcode|nutrition_|consumed_|confidence|source_name|source_url|resolution_method|evidence_json)/.test(error.message)) {
+        const { meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount, confidence, source_name, source_url, resolution_method, evidence_json, ...legacyRow } = row;
         ({ error } = await supabase.from('entries').upsert(legacyRow, { onConflict: 'id' }));
       }
       if (error) console.warn('[sync] Supabase upsert failed:', error.message, error.code);
@@ -404,10 +452,11 @@ export async function insertEntry(e: FoodEntry): Promise<void> {
   await withDbLock(async () => {
     const db = await getDb();
     await db.execute(
-      `INSERT INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type,barcode,nutrition_source,nutrition_basis,consumed_amount)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      `INSERT INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type,barcode,nutrition_source,nutrition_basis,consumed_amount,confidence,source_name,source_url,resolution_method,evidence_json)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
       [e.id, e.timestamp, e.description, e.calories, e.protein, e.carbs, e.fat, e.mealType,
-       e.barcode ?? null, e.nutritionSource ?? null, e.nutritionBasis ?? null, e.consumedAmount ?? null]
+       e.barcode ?? null, e.nutritionSource ?? null, e.nutritionBasis ?? null, e.consumedAmount ?? null,
+       e.confidence ?? null, e.sourceName ?? null, e.sourceUrl ?? null, e.resolutionMethod ?? null, e.evidenceJson ?? null]
     );
   });
   await syncToSupabase(e, 'insert');
@@ -441,6 +490,11 @@ export async function updateEntryById(id: string, patch: Partial<FoodEntry>): Pr
       ['nutritionSource', 'nutrition_source'],
       ['nutritionBasis', 'nutrition_basis'],
       ['consumedAmount', 'consumed_amount'],
+      ['confidence', 'confidence'],
+      ['sourceName', 'source_name'],
+      ['sourceUrl', 'source_url'],
+      ['resolutionMethod', 'resolution_method'],
+      ['evidenceJson', 'evidence_json'],
     ] as const;
     for (const [key, column] of columns) {
       if (patch[key] !== undefined) {
@@ -474,7 +528,8 @@ export async function pullFromSupabase(): Promise<{ pulled: number; deleted: num
     return await withDbLock(async () => {
       const db = await getDb();
       const localRows = await db.select<EntryRow[]>(
-        `SELECT id, timestamp, meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount FROM entries`
+        `SELECT id, timestamp, meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount,
+                confidence, source_name, source_url, resolution_method, evidence_json FROM entries`
       );
       const localById = new Map(localRows.map(row => [row.id, row]));
       const remoteIds = new Set<string>(remote.map(r => r.id));
@@ -492,8 +547,8 @@ export async function pullFromSupabase(): Promise<{ pulled: number; deleted: num
         );
         const timestamp = local ? Number(local.timestamp) : Number(r.timestamp);
         const result = await db.execute(
-          `INSERT OR REPLACE INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type,barcode,nutrition_source,nutrition_basis,consumed_amount)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          `INSERT OR REPLACE INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type,barcode,nutrition_source,nutrition_basis,consumed_amount,confidence,source_name,source_url,resolution_method,evidence_json)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
           [
             r.id, timestamp, r.description, r.calories, r.protein, r.carbs, r.fat,
             mealType,
@@ -501,6 +556,11 @@ export async function pullFromSupabase(): Promise<{ pulled: number; deleted: num
             (r as Record<string, unknown>).nutrition_source ?? local?.nutrition_source ?? null,
             (r as Record<string, unknown>).nutrition_basis ?? local?.nutrition_basis ?? null,
             (r as Record<string, unknown>).consumed_amount ?? local?.consumed_amount ?? null,
+            (r as Record<string, unknown>).confidence ?? local?.confidence ?? null,
+            (r as Record<string, unknown>).source_name ?? local?.source_name ?? null,
+            (r as Record<string, unknown>).source_url ?? local?.source_url ?? null,
+            (r as Record<string, unknown>).resolution_method ?? local?.resolution_method ?? null,
+            (r as Record<string, unknown>).evidence_json ?? local?.evidence_json ?? null,
           ]
         );
         if (result.rowsAffected > 0) pulled++;
@@ -644,6 +704,52 @@ export async function getCachedProductAt(barcode: string): Promise<number | null
     return rows.length ? Number(rows[0].cached_at) : null;
   });
 }
+
+interface CachedNutritionRow {
+  payload_json: string;
+  source_type: string;
+  fetched_at: number;
+  expires_at: number;
+}
+
+/** SQLite-backed resolution cache for all food categories (text and barcode). */
+export const resolutionCache: ResolutionCache = {
+  async get(key: string): Promise<CacheRecord | null> {
+    return withDbLock(async () => {
+      const db = await getDb();
+      const rows = await db.select<CachedNutritionRow[]>(
+        `SELECT payload_json, source_type, fetched_at, expires_at FROM nutrition_cache WHERE cache_key = $1`,
+        [key]
+      );
+      if (rows.length === 0) return null;
+      try {
+        const resolution = JSON.parse(rows[0].payload_json);
+        return {
+          key,
+          resolution,
+          sourceType: rows[0].source_type as CacheRecord['sourceType'],
+          fetchedAt: Number(rows[0].fetched_at),
+          expiresAt: Number(rows[0].expires_at),
+        };
+      } catch {
+        return null;
+      }
+    });
+  },
+  async put(record: CacheRecord): Promise<void> {
+    await withDbLock(async () => {
+      const db = await getDb();
+      await db.execute(
+        `INSERT INTO nutrition_cache(cache_key, payload_json, source_type, fetched_at, expires_at)
+         VALUES($1,$2,$3,$4,$5)
+         ON CONFLICT(cache_key) DO UPDATE SET
+           payload_json=excluded.payload_json, source_type=excluded.source_type,
+           fetched_at=excluded.fetched_at, expires_at=excluded.expires_at`,
+        [record.key, JSON.stringify(record.resolution), record.sourceType, record.fetchedAt, record.expiresAt]
+      );
+    });
+  },
+};
 
 export async function putCachedProduct(p: BarcodeProduct): Promise<void> {
   await withDbLock(async () => {

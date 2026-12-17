@@ -1,0 +1,11 @@
+export * from './types';
+export { identifyFood, parseQuantity, splitComponents, splitEntity } from './identify';
+export { resolveFood, rescaleResolved, resolutionChoices, defaultProviders } from './resolve';
+export { cacheKey, createMemoryCache, CACHE_TTL_MS } from './cache';
+export { validateNutrition, validateServingPair } from './validate';
+export { consumedAmountFor, sumResolved } from './normalize';
+export { rankCandidates, scoreCandidate, classifyConfidence } from './rank';
+export { estimateFoodWithAi } from './providers/aiEstimate';
+export { createOpenFoodFactsProvider } from './providers/openfoodfacts';
+export { createUsdaProvider } from './providers/usda';
+export { createGeminiResearchProvider, parseResearchResponse } from './providers/geminiResearch';

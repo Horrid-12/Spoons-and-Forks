@@ -37,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   groqModel: DEFAULT_GROQ_MODEL,
   geminiApiKey: '',
   geminiModel: DEFAULT_GEMINI_MODEL,
+  usdaApiKey: '',
   targets: DEFAULT_TARGETS,
   useSystemTheme: false,
   themeMode: 'system',

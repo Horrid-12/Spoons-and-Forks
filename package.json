@@ -12,7 +12,11 @@
     "android:build": "tauri android build --target aarch64 --apk",
     "android:build:aab": "tauri android build --target aarch64 --aab",
     "android:build:all": "tauri android build",
-    "test:barcode": "esbuild tests/barcode.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/barcode-test.mjs && node node_modules/.cache/barcode-test.mjs"
+    "test:barcode": "esbuild tests/barcode.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/barcode-test.mjs && node node_modules/.cache/barcode-test.mjs",
+    "test:nutrition": "esbuild tests/nutrition.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/nutrition-test.mjs && node node_modules/.cache/nutrition-test.mjs",
+    "test:eval": "esbuild tests/nutrition-eval.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/nutrition-eval.mjs && node node_modules/.cache/nutrition-eval.mjs",
+    "test:webresearch": "esbuild tests/webresearch.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/webresearch-test.mjs && node node_modules/.cache/webresearch-test.mjs",
+    "eval:nutrition:live": "esbuild tests/nutrition-live.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/nutrition-live.mjs && node --env-file-if-exists=.env node_modules/.cache/nutrition-live.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.108.0",

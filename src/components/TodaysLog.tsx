@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Trash2, Pencil, Check, X } from 'lucide-react';
 import { FoodEntry, type MealType } from '../types';
 import { groupEntriesByMeal } from '../lib/meal';
+import { describeEntrySource } from '../lib/nutrition/entry';
 import { MEAL_TYPES } from '../lib/mealType';
 import { EmptyPlate, Ornament } from './decor';
 
@@ -92,7 +93,21 @@ export const TodaysLog = ({ entries, onDelete, onUpdate }: TodaysLogProps) => {
                           </select>
                         </div>
                         <div className="col-span-6 sm:col-span-5 min-w-0 font-semibold leading-snug pl-2" style={{ color: 'var(--onSurface)' }}>
-                          <span className="block truncate" title={entry.description}>{entry.description}</span>
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            <span className="truncate" title={entry.description}>{entry.description}</span>
+                            {entry.confidence && (
+                              <span
+                                className="shrink-0 text-[8px] uppercase tracking-wider font-bold px-1 py-0.5 rounded"
+                                title={`${entry.confidence}: ${describeEntrySource(entry)}`}
+                                style={{
+                                  color: entry.confidence === 'verified' || entry.confidence === 'strong' ? 'var(--accent)' : entry.confidence === 'estimated' ? 'var(--citrus)' : 'var(--error)',
+                                  border: '1px solid currentColor',
+                                }}
+                              >
+                                {entry.confidence === 'verified' ? 'verified' : entry.confidence === 'strong' ? 'source' : entry.confidence === 'estimated' ? 'est.' : 'check'}
+                              </span>
+                            )}
+                          </span>
                         </div>
                         <div className="col-span-2 text-right font-bold tabular-nums" style={{ color: 'var(--primary)' }}>
                           {editingId === entry.id ? (

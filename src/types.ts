@@ -14,6 +14,12 @@ export interface FoodEntry {
   nutritionSource?: 'openfoodfacts' | 'manual';
   nutritionBasis?: '100g' | '100ml' | 'serving';
   consumedAmount?: number;
+  // Text-resolution provenance (absent on AI-only legacy entries).
+  confidence?: 'verified' | 'strong' | 'estimated' | 'ambiguous';
+  sourceName?: string;
+  sourceUrl?: string;
+  resolutionMethod?: string;
+  evidenceJson?: string;
 }
 
 export interface MacroTargets {
@@ -36,6 +42,8 @@ export interface Settings {
   groqModel: string;
   geminiApiKey: string;
   geminiModel: string;
+  /** Optional free USDA FoodData Central key; falls back to DEMO_KEY. */
+  usdaApiKey?: string;
   targets: MacroTargets;
   useSystemTheme: boolean;
   themeMode: 'system' | 'light' | 'dark';

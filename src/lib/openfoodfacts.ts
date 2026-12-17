@@ -54,6 +54,15 @@ function pickNutriments(n: Nutriments, suffix: string): NutritionValues {
   };
 }
 
+function brandOf(raw: OffProduct): string | undefined {
+  const brands = raw.brands;
+  if (Array.isArray(brands)) {
+    const first = brands.find((b): b is string => typeof b === 'string' && b.trim().length > 0);
+    return first?.replace(/^[a-z]{2,3}:/i, '').trim() || undefined;
+  }
+  return str(brands)?.split(',')[0]?.trim();
+}
+
 function hasAny(v: NutritionValues): boolean {
   return Object.values(v).some(x => x !== undefined);
 }
@@ -83,7 +92,7 @@ export function normalizeOffProduct(raw: OffProduct, barcode: string): BarcodePr
   return {
     barcode,
     name: str(raw.product_name) ?? 'Unknown product',
-    brand: str(raw.brands)?.split(',')[0]?.trim(),
+    brand: brandOf(raw),
     imageUrl: str(raw.image_front_url),
     quantity: str(raw.quantity),
     servingSize,
@@ -153,10 +162,13 @@ export async function fetchProductByBarcode(barcode: string): Promise<BarcodePro
 /** Name search for the not-found flow. Returns normalized candidates. */
 export async function searchProductsByName(name: string): Promise<BarcodeProduct[]> {
   const q = encodeURIComponent(name.trim());
-  const url = `${OFF_BASE}/api/v2/search?search_terms=${q}&page_size=10&fields=${FIELDS},code&lc=en`;
-  const body = (await fetchJson(url)) as { products?: OffProduct[] } | null;
-  if (!body || !Array.isArray(body.products)) throw new OffLookupError('malformed', 'Unexpected response from Open Food Facts.');
-  return body.products
+  // The legacy /api/v2/search and /cgi/search.pl endpoints ignore search_terms
+  // or return 503 for unauthenticated clients; the Search-a-licious service
+  // is the current public name-search API.
+  const url = `https://search.openfoodfacts.org/search?q=${q}&page_size=10&fields=${FIELDS},code`;
+  const body = (await fetchJson(url)) as { hits?: OffProduct[] } | null;
+  if (!body || !Array.isArray(body.hits)) throw new OffLookupError('malformed', 'Unexpected response from Open Food Facts.');
+  return body.hits
     .filter(p => typeof p.code === 'string' && p.code)
     .map(p => normalizeOffProduct(p, String(p.code)));
 }

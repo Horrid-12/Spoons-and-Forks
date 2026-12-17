@@ -182,7 +182,7 @@ await check('network throw → network kind', async () => {
     e instanceof OffLookupError && e.kind === 'network');
 });
 await check('name search drops code-less rows', async () => {
-  stubFetch(() => ({ status: 200, body: { products: [{ ...rawFull, code: '3017620422003' }, { product_name: 'No code' }] } }));
+  stubFetch(() => ({ status: 200, body: { hits: [{ ...rawFull, code: '3017620422003' }, { product_name: 'No code' }] } }));
   const results = await searchProductsByName('nutella');
   assert.equal(results.length, 1);
   assert.equal(results[0].barcode, '3017620422003');
