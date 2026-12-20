@@ -10,7 +10,7 @@ import { resolutionCache } from '../lib/db';
 import { NutritionConfirm } from './NutritionConfirm';
 import { CitrusIcon } from './decor';
 
-interface LogInputProps { onLog: (entry: FoodEntry) => void | Promise<void>; ai: StoredAiSettings & { usdaApiKey?: string } }
+interface LogInputProps { onLog: (entry: FoodEntry) => void | Promise<void>; ai: StoredAiSettings }
 
 // Lazy: keeps the ZXing decoder out of the initial bundle.
 const BarcodeScanner = lazy(() =>
@@ -32,7 +32,6 @@ export const LogInput = ({ onLog, ai }: LogInputProps) => {
   const [pending, setPending] = useState<PendingResolution[]>([]);
 
   const ctx = useMemo<ResolveContext>(() => ({
-    usdaApiKey: ai.usdaApiKey ?? '',
     geminiApiKey: ai.geminiApiKey,
     geminiModel: ai.geminiModel,
     groqApiKey: ai.groqApiKey,
@@ -143,6 +142,7 @@ export const LogInput = ({ onLog, ai }: LogInputProps) => {
           onCancel={() => setPending(prev => prev.slice(1))}
           onResolveText={async value => resolveFood(value, { ...ctx, cache: undefined })}
           onEstimateWithAi={async value => resolveFood(value || current.resolution.identification.original, { ...ctx, providers: [], cache: undefined })}
+          onOpenBarcodeScanner={() => { setPending(prev => prev.slice(1)); setBarcodeTab('scan'); }}
         />
       )}
     </div>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, ExternalLink, Loader2, Search, Sparkles, X } from 'lucide-react';
+import { Check, ExternalLink, Loader2, ScanBarcode, Search, Sparkles, X } from 'lucide-react';
 import type { FoodEntry, MealType } from '../types';
 import { resolutionChoices, rescaleResolved } from '../lib/nutrition/resolve';
 import { createResolvedEntry } from '../lib/nutrition/entry';
@@ -16,6 +16,7 @@ interface NutritionConfirmProps {
   onCancel: () => void;
   onResolveText: (text: string) => Promise<NutritionResolution>;
   onEstimateWithAi: (text?: string) => Promise<NutritionResolution>;
+  onOpenBarcodeScanner?: () => void;
 }
 
 const CONFIDENCE_LABEL: Record<Confidence, string> = {
@@ -34,7 +35,7 @@ const CONFIDENCE_COLOR: Record<Confidence, string> = {
 
 const inputStyle = { background: 'var(--card)', border: '1px solid var(--outlineVariant)', color: 'var(--onSurface)' };
 
-export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCancel, onResolveText, onEstimateWithAi }: NutritionConfirmProps) => {
+export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCancel, onResolveText, onEstimateWithAi, onOpenBarcodeScanner }: NutritionConfirmProps) => {
   const [current, setCurrent] = useState(resolution);
   const [chosenId, setChosenId] = useState<string>(() => resolution.selected?.candidateId ?? resolution.alternatives[0]?.candidateId ?? '');
   const [quantity, setQuantity] = useState(() => String(resolution.selected?.quantity ?? resolution.identification.quantity ?? 1));
@@ -206,6 +207,14 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
           )}
 
           {error && <p className="text-xs" style={{ color: 'var(--error)' }}>{error}</p>}
+
+          {onOpenBarcodeScanner && (
+            <button type="button" onClick={onOpenBarcodeScanner} disabled={busy !== null}
+              className="w-full py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+              style={{ border: '1px solid var(--outlineVariant)', color: 'var(--accent)' }}>
+              <ScanBarcode className="w-3.5 h-3.5" /> Didnt find what you were looking for? Try Barcode Scanner
+            </button>
+          )}
 
           {hasAi && (
             <button type="button" onClick={handleAi} disabled={busy !== null}
