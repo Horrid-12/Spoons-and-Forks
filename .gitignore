@@ -54,4 +54,5 @@ desktop.ini
 AGENTS.md
 SECURITY-AUDIT.md
 features-list.md
-release.ps1supabase/.temp/
+release.ps1
+supabase/.temp/
