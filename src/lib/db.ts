@@ -7,6 +7,7 @@ import {
   normalizeGroqModel,
 } from './ai';
 import { DEFAULT_SETTINGS } from './defaults';
+import { toSyncPayload } from './settingsSync';
 import { deriveDarkPalette, migrateThemeMode, normalizeThemeMode } from './theme';
 import { inferMealType, normalizeMealType } from './mealType';
 import type { BarcodeProduct } from './barcode';
@@ -67,6 +68,9 @@ async function migrate(db: Database): Promise<void> {
       value TEXT NOT NULL
     )
   `);
+
+  // Remove legacy personal USDA keys; lookups now always use the shared proxy.
+  await db.execute(`DELETE FROM settings WHERE key = 'usdaApiKey'`);
 
   // Barcode provenance columns (nullable; old rows stay NULL). Each ALTER is
   // attempted independently — a duplicate-column error means it exists.
@@ -195,7 +199,6 @@ async function saveSettingsRaw(db: Database, s: Settings): Promise<void> {
     ['groqModel', normalizeGroqModel(s.groqModel)],
     ['geminiApiKey', s.geminiApiKey],
     ['geminiModel', normalizeGeminiModel(s.geminiModel)],
-    ['usdaApiKey', s.usdaApiKey ?? ''],
     ['targets', s.targets],
     ['useSystemTheme', s.useSystemTheme],
     ['themeMode', normalizeThemeMode(s.themeMode)],
@@ -589,10 +592,9 @@ export async function pushSettingsToSupabase(s: Settings): Promise<void> {
       console.log('[sync] Not signed in, skipping settings push');
       return;
     }
-    const { accentColor, bgColor, cardColor, fontColor, ...syncable } = s;
     const { error } = await supabase.from('user_settings').upsert({
       user_id: user.id,
-      settings: { ...syncable, ...normalizeAiSettings(s) },
+      settings: toSyncPayload(s),
       updated_at: new Date().toISOString(),
     }, { onConflict: 'user_id' });
     if (error) console.warn('[sync] Settings push failed:', error.message, error.code);
@@ -616,17 +618,18 @@ export async function pullSettingsFromSupabase(): Promise<Settings | null> {
       return null;
     }
     if (!data) return null;
-    console.log('[sync] Settings pulled from Supabase:', data.settings);
-    const remote = data.settings as Settings;
-    const seed = deriveDarkPalette({ ...DEFAULT_SETTINGS, ...remote });
+    // Older clients may have synced usdaApiKey; never apply it.
+    const { usdaApiKey: _remoteUsdaKey, ...remote } = (data.settings ?? {}) as Record<string, unknown>;
+    const remoteSettings = remote as unknown as Settings;
+    const seed = deriveDarkPalette({ ...DEFAULT_SETTINGS, ...remoteSettings });
     return {
-      ...remote,
-      themeMode: normalizeThemeMode(remote.themeMode),
-      darkAccentColor: remote.darkAccentColor || seed.darkAccentColor,
-      darkBgColor: remote.darkBgColor || seed.darkBgColor,
-      darkCardColor: remote.darkCardColor || seed.darkCardColor,
-      darkFontColor: remote.darkFontColor || seed.darkFontColor,
-      ...normalizeAiSettings(remote),
+      ...remoteSettings,
+      themeMode: normalizeThemeMode(remoteSettings.themeMode),
+      darkAccentColor: remoteSettings.darkAccentColor || seed.darkAccentColor,
+      darkBgColor: remoteSettings.darkBgColor || seed.darkBgColor,
+      darkCardColor: remoteSettings.darkCardColor || seed.darkCardColor,
+      darkFontColor: remoteSettings.darkFontColor || seed.darkFontColor,
+      ...normalizeAiSettings(remoteSettings),
     };
   } catch (e) {
     console.warn('[sync] Settings pull failed:', e);

@@ -172,8 +172,6 @@ export interface ProviderStatus {
 }
 
 export interface ResolveContext {
-  /** Free optional USDA FoodData Central key; DEMO_KEY is the fallback. */
-  usdaApiKey?: string;
   geminiApiKey?: string;
   geminiModel?: string;
   groqApiKey?: string;

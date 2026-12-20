@@ -167,13 +167,6 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
           <p className="text-[10px] mt-1.5" style={{ color: 'var(--onSurfaceVariant)' }}>Optional, but recommended. Used only when the primary provider fails.</p>
         </section>
         <section>
-          <label className={sectionLabel} style={{ color: 'var(--onSurfaceVariant)' }}>USDA FoodData Central key (optional)</label>
-          <input type={showKey ? 'text' : 'password'} value={localSettings.usdaApiKey ?? ''}
-            onChange={e => setLocalSettings({ ...localSettings, usdaApiKey: e.target.value })}
-            placeholder="DEMO_KEY used when empty" className="w-full px-3 py-2.5 text-sm focus:outline-none rounded-xl" style={inputStyle} />
-          <p className="text-[10px] mt-1.5" style={{ color: 'var(--onSurfaceVariant)' }}>Free key from fdc.nal.usda.gov raises the rate limit. Generic foods fall back to the shared DEMO_KEY.</p>
-        </section>
-        <section>
           <label className={sectionLabel} style={{ color: 'var(--onSurfaceVariant)' }}>Updates</label>
           <div className="rounded-2xl p-4 space-y-3" style={{ background: 'var(--raised)', border: '1px solid var(--outlineVariant)' }}>
             <button onClick={handleCheckUpdate} disabled={updating} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl disabled:opacity-50" style={{ background: 'var(--primary)', color: 'var(--onPrimary)' }}><Download className="w-3.5 h-3.5" />{updating ? 'Checking...' : 'Check for updates'}</button>

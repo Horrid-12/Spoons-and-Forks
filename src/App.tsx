@@ -14,6 +14,7 @@ import {
   getMigrationFlag, setMigrationFlag, deleteEntryById, insertEntry,
 } from './lib/db';
 import { normalizeAiSettings } from './lib/ai';
+import { mergeRemoteSettings } from './lib/settingsSync';
 import { planLegacySplits } from './lib/legacySplit';
 import { supabase } from './lib/supabaseClient';
 import { isAndroid } from './lib/platform';
@@ -55,24 +56,7 @@ function App() {
   const mergeSettings = useCallback((remote: typeof settings) => {
     const cur = settingsRef.current;
     if (!remote || !cur) return;
-    const merged = {
-      ...remote,
-      accentColor: cur.accentColor, bgColor: cur.bgColor, cardColor: cur.cardColor, fontColor: cur.fontColor,
-      darkAccentColor: cur.darkAccentColor, darkBgColor: cur.darkBgColor,
-      darkCardColor: cur.darkCardColor, darkFontColor: cur.darkFontColor,
-      themeMode: cur.themeMode,
-    };
-    // Local keys and provider choice win; remote settings fill in what is missing.
-    Object.assign(merged, normalizeAiSettings({
-      aiProvider: remote.aiProvider ?? cur.aiProvider,
-      groqApiKey: cur.groqApiKey || remote.groqApiKey || '',
-      groqModel: remote.groqModel ?? cur.groqModel,
-      geminiApiKey: cur.geminiApiKey || remote.geminiApiKey || '',
-      geminiModel: remote.geminiModel ?? cur.geminiModel,
-    }));
-    if (cur.dayStartHour !== DEFAULT_SETTINGS.dayStartHour) merged.dayStartHour = cur.dayStartHour;
-    if (JSON.stringify(cur.targets) !== JSON.stringify(DEFAULT_SETTINGS.targets)) merged.targets = cur.targets;
-    setSettings(merged);
+    setSettings(mergeRemoteSettings(remote, cur));
   }, [setSettings]);
 
   useEffect(() => {

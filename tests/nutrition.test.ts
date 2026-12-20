@@ -8,6 +8,7 @@ import {
 } from '../src/lib/nutrition/index';
 import { createResolvedEntry, describeEntrySource } from '../src/lib/nutrition/entry';
 import type { NutritionProvider, ResolveContext, SourceCandidate } from '../src/lib/nutrition/index';
+import type { UsdaProxyFetcher } from '../src/lib/nutrition/providers/usda';
 
 let passed = 0;
 function check(name: string, fn: () => void | Promise<void>) {
@@ -85,6 +86,13 @@ await check('identify: packaged product with possessive brand', () => {
   assert.equal(id.entity, "Lay's");
   assert.equal(id.foodName, 'Classic Salted Chips');
   assert.equal(id.category, 'packaged');
+});
+
+await check('identify: flavor words stay with the dish, not the brand', () => {
+  const id = identifyFood('Amul Vanilla Ice Cream');
+  assert.equal(id.entity, 'Amul');
+  assert.equal(id.foodName, 'Vanilla Ice Cream');
+  assert.ok(id.variants.includes('vanilla'));
 });
 
 await check('identify: generic dishes do not invent brands', () => {
@@ -329,6 +337,24 @@ await check('cache: fresh hit avoids provider call; expiry refreshes; AI stays e
   assert.equal(ai2.method, 'ai-estimate');
 });
 
+await check('cache: transient provider-unavailable warnings are not replayed', async () => {
+  const cache = createMemoryCache();
+  const failing: NutritionProvider = {
+    id: 'usda', sourceType: 'government-db', supports: () => true,
+    async lookup() { throw new Error('upstream down'); },
+  };
+  const good: NutritionProvider = {
+    id: 'off', sourceType: 'nutrition-db', supports: () => true,
+    async lookup() { return [candidate({ matchedFood: 'Banana', nutrition: { calories: 100 } })]; },
+  };
+  const ctx = baseCtx({ providers: [failing, good], cache });
+  const first = await resolveFood('Banana', ctx);
+  assert.ok(first.warnings.some(w => /usda unavailable: upstream down/.test(w)));
+  const second = await resolveFood('Banana', ctx);
+  assert.equal(second.cached, true);
+  assert.equal(second.warnings.some(w => /unavailable/.test(w)), false);
+});
+
 // --- Research citation verification ---
 
 await check('research: ungrounded or uncited sources are rejected', () => {
@@ -389,10 +415,10 @@ async function withFetch<T>(handler: (url: string, init?: RequestInit) => Promis
 }
 
 await check('usda provider: maps live-shaped FDC record, measures and nutrients', async () => {
-  let requested = '';
-  await withFetch(async url => {
-    requested = url;
-    return mockResponse({ foods: [{
+  const requests: Array<{ query: string; dataTypes: string[]; pageSize: number }> = [];
+  const proxy: UsdaProxyFetcher = async request => {
+    requests.push(request);
+    return [{
       fdcId: 173944,
       description: 'Bananas, raw',
       dataType: 'SR Legacy',
@@ -405,19 +431,20 @@ await check('usda provider: maps live-shaped FDC record, measures and nutrients'
         { nutrientNumber: '205', nutrientName: 'Carbohydrate', unitName: 'G', value: 22.84 },
         { nutrientNumber: '204', nutrientName: 'Total lipid (fat)', unitName: 'G', value: 0.33 },
       ],
-    }] });
-  }, async () => {
-    const r = await resolveFood('Banana', baseCtx({ providers: [createUsdaProvider('test-key')], timeoutMs: 500 }));
-    assert.match(requested, /api_key=test-key/);
-    assert.match(requested, /dataType=Survey/);
-    assert.equal(r.selected?.calories, 105);
-    assert.equal(r.selected?.consumedGrams, 118);
-    assert.equal(r.confidence, 'verified');
-    assert.equal(r.method, 'database-match');
-    assert.equal(r.selected?.evidence.sourceType, 'government-db');
-    assert.equal(r.selected?.evidence.sourceUrl, 'https://fdc.nal.usda.gov/fdc-app.html#/food-details/173944/nutrients');
-    assert.equal(r.selected?.evidence.publishedAt, '2019-04-01');
-  });
+    }];
+  };
+  const r = await resolveFood('Banana', baseCtx({ providers: [createUsdaProvider({ proxy })], timeoutMs: 500 }));
+  assert.ok(requests.length >= 1);
+  assert.equal(requests[0].query, 'Banana');
+  assert.deepEqual(requests[0].dataTypes, ['Survey (FNDDS)', 'Foundation', 'SR Legacy']);
+  assert.equal(requests[0].pageSize, 8);
+  assert.equal(r.selected?.calories, 105);
+  assert.equal(r.selected?.consumedGrams, 118);
+  assert.equal(r.confidence, 'verified');
+  assert.equal(r.method, 'database-match');
+  assert.equal(r.selected?.evidence.sourceType, 'government-db');
+  assert.equal(r.selected?.evidence.sourceUrl, 'https://fdc.nal.usda.gov/fdc-app.html#/food-details/173944/nutrients');
+  assert.equal(r.selected?.evidence.publishedAt, '2019-04-01');
 });
 
 await check('openfoodfacts provider: uses search service, normalizes brands, propagates failures', async () => {

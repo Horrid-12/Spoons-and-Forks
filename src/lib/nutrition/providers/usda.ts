@@ -2,17 +2,17 @@ import type { NutritionValues } from '../../barcode';
 import { gradeMatch, tagTokens, tokens } from '../textMatch';
 import type { FoodIdentification, NutritionProvider, ResolveContext, SourceCandidate } from '../types';
 
-const USDA_URL = 'https://api.nal.usda.gov/fdc/v1/foods/search';
-const USDA_KEY_FALLBACK = 'DEMO_KEY';
+const MAX_QUERY_LENGTH = 200;
+const MAX_PAGE_SIZE = 8;
 
 const COUNTRY_NAMES: Record<string, string> = {
   'united states': 'US', usa: 'US', india: 'IN', 'united kingdom': 'GB', canada: 'CA',
   australia: 'AU', 'united arab emirates': 'AE', singapore: 'SG',
 };
 
-interface UsdaMeasure { disseminationText?: string; gramWeight?: number; rank?: number }
-interface UsdaNutrient { nutrientNumber?: string; nutrientName?: string; unitName?: string; value?: number }
-interface UsdaFood {
+export interface UsdaMeasure { disseminationText?: string; gramWeight?: number; rank?: number }
+export interface UsdaNutrient { nutrientNumber?: string; nutrientName?: string; unitName?: string; value?: number }
+export interface UsdaFood {
   fdcId?: number;
   description?: string;
   dataType?: string;
@@ -25,6 +25,34 @@ interface UsdaFood {
   publishedDate?: string;
   foodMeasures?: UsdaMeasure[];
   foodNutrients?: UsdaNutrient[];
+}
+
+export interface UsdaSearchRequest {
+  query: string;
+  dataTypes: string[];
+  pageSize: number;
+}
+
+/** Returns null when no authenticated Supabase session is available. */
+export type UsdaProxyFetcher = (
+  request: UsdaSearchRequest,
+  signal: AbortSignal,
+) => Promise<UsdaFood[] | null>;
+
+export interface UsdaProviderOptions {
+  /** Override the built-in authenticated Supabase proxy (used by tests). */
+  proxy?: UsdaProxyFetcher | null;
+}
+
+export class UsdaProxyError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly retryAfterSeconds = 0,
+  ) {
+    super(message);
+    this.name = 'UsdaProxyError';
+  }
 }
 
 const NUTRIENT_KEYS: [string, keyof NutritionValues][] = [
@@ -74,63 +102,87 @@ function packGramsFromDescription(description: string): number | undefined {
   return m[2].toLowerCase() === 'kg' ? value * 1000 : value;
 }
 
-async function usdaFetch(params: URLSearchParams, signal: AbortSignal): Promise<UsdaFood[]> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      const res = await fetch(`${USDA_URL}?${params.toString()}`, { signal, headers: { Accept: 'application/json' } });
-      if (res.status === 429 || res.status >= 500) {
-        lastError = new Error(`USDA FoodData Central HTTP ${res.status}`);
-        if (attempt < 2) { await new Promise(r => setTimeout(r, 350)); continue; }
-        throw lastError;
-      }
-      if (!res.ok) {
-        const detail = await res.text().catch(() => '');
-        // The USDA edge intermittently returns an nginx HTML 400; retry that,
-        // but fail fast on real client errors.
-        if (res.status === 400 && /<html|<title>\s*400/i.test(detail) && attempt < 2) {
-          lastError = new Error('USDA FoodData Central HTTP 400');
-          await new Promise(r => setTimeout(r, 350));
-          continue;
-        }
-        const code = detail.match(/"code"\s*:\s*"([^"]+)"/)?.[1];
-        throw new Error(`USDA FoodData Central HTTP ${res.status}${code ? ` (${code})` : ''}`);
-      }
-      const body = await res.json() as { foods?: UsdaFood[] };
-      return Array.isArray(body.foods) ? body.foods : [];
-    } catch (error) {
-      lastError = error;
-      if (signal.aborted) throw error;
-    }
-  }
-  throw lastError instanceof Error ? lastError : new Error('USDA FoodData Central lookup failed');
+function normalizeQuery(raw: string): string {
+  return raw.normalize('NFKC').trim().replace(/\s+/g, ' ').slice(0, MAX_QUERY_LENGTH);
 }
 
-export function createUsdaProvider(apiKeyOverride?: string): NutritionProvider {
+/** Authenticated Supabase Edge Function proxy. No retries, especially on 429. */
+async function defaultUsdaProxy(request: UsdaSearchRequest, signal: AbortSignal): Promise<UsdaFood[] | null> {
+  try {
+    const mod = await import('../../supabaseClient');
+    const { data, error } = await mod.supabase.auth.getSession();
+    if (error || !data.session?.access_token) return null;
+    const response = await fetch(`${mod.supabaseUrl}/functions/v1/usda-search`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${data.session.access_token}`,
+        apikey: mod.supabaseAnonKey,
+      },
+      body: JSON.stringify({
+        query: request.query,
+        dataTypes: request.dataTypes,
+        pageSize: Math.min(MAX_PAGE_SIZE, Math.max(1, request.pageSize)),
+      }),
+      signal,
+    });
+    if (response.status === 401 || response.status === 403) return null;
+    if (response.status === 429) {
+      const retryAfter = Number(response.headers.get('retry-after'));
+      throw new UsdaProxyError(
+        'USDA shared lookup rate limited (HTTP 429)',
+        429,
+        Number.isFinite(retryAfter) ? retryAfter : 0,
+      );
+    }
+    if (!response.ok) {
+      throw new UsdaProxyError(`USDA shared lookup failed (HTTP ${response.status})`, response.status);
+    }
+    const body = await response.json() as { foods?: unknown };
+    return Array.isArray(body.foods) ? body.foods as UsdaFood[] : [];
+  } catch (error) {
+    if (error instanceof UsdaProxyError) throw error;
+    // No browser session or unavailable Supabase client: fall through to other providers.
+    return null;
+  }
+}
+
+export function createUsdaProvider(options: UsdaProviderOptions = {}): NutritionProvider {
+  const proxy = options.proxy === undefined ? defaultUsdaProxy : options.proxy;
   return {
     id: 'usda',
     sourceType: 'government-db',
     supports: () => true,
     async lookup(id: FoodIdentification, signal: AbortSignal, ctx: ResolveContext): Promise<SourceCandidate[]> {
-      const key = (apiKeyOverride ?? ctx.usdaApiKey ?? '').trim() || USDA_KEY_FALLBACK;
       const now = ctx.now ? ctx.now() : Date.now();
-      const query = id.searchTerms[0] ?? id.foodName;
+      const query = normalizeQuery(id.searchTerms[0] ?? id.foodName);
+      if (!query) return [];
       const brandedFirst = id.category === 'packaged' || id.category === 'restaurant';
       const groups: string[][] = brandedFirst
         ? [['Branded'], ['Survey (FNDDS)', 'Foundation', 'SR Legacy']]
         : [['Survey (FNDDS)', 'Foundation', 'SR Legacy'], ['Branded']];
 
+      const lookupGroup = async (dataTypes: string[]): Promise<UsdaFood[] | null> => {
+        if (!proxy) return null;
+        return proxy({ query, dataTypes, pageSize: MAX_PAGE_SIZE }, signal);
+      };
+
       const foods: UsdaFood[] = [];
       for (const dataTypes of groups) {
-        const params = new URLSearchParams({ query, pageSize: '8', api_key: key });
-        for (const d of dataTypes) params.append('dataType', d);
         if (signal.aborted) break;
+        let groupFoods: UsdaFood[] | null;
         try {
-          foods.push(...await usdaFetch(params, signal));
+          groupFoods = await lookupGroup(dataTypes);
         } catch (error) {
           if (foods.length === 0) throw error;
           break;
         }
+        if (groupFoods === null) {
+          // Signed out: leave USDA to the fallback providers.
+          return [];
+        }
+        foods.push(...groupFoods);
         // Branded hits are usually decisive; skip the second query when we already have strong matches.
         if (foods.some(f => gradeMatch(id, f.description ?? '', f.brandName) === 'exact')) break;
       }

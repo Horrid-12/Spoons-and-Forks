@@ -34,12 +34,11 @@ async function probeOff(): Promise<{ ok: boolean; detail: string }> {
 
 const offProbe = await probeOff();
 const geminiKey = (process.env.GEMINI_API_KEY ?? '').trim();
-const usdaKey = (process.env.USDA_API_KEY ?? '').trim();
 
 console.log('--- Live provider probes ---');
-console.log(`USDA FDC key: ${usdaKey ? 'custom env key' : 'DEMO_KEY fallback'}`);
+console.log('USDA FDC: shared Supabase proxy only (no client key; skipped outside signed-in app)');
 console.log(`Open Food Facts: ${offProbe.ok ? 'reachable' : 'unavailable'} (${offProbe.detail})`);
-console.log(`Gemini research: ${geminiKey ? 'key present' : 'not configured (skipped in this live run)'}`);
+console.log('Gemini research: disabled (not part of the default pipeline)');
 
 interface Row {
   input: string;
@@ -64,7 +63,6 @@ const rows: Row[] = [];
 for (const c of CASES) {
   const t0 = performance.now();
   const res: NutritionResolution = await resolveFood(c.input, {
-    usdaApiKey: usdaKey,
     geminiApiKey: geminiKey,
     disableAi: true,
     timeoutMs: 15_000,
@@ -107,7 +105,6 @@ const usdaCalls = rows.length;
 const usdaFailures = rows.filter(r => !r.usda.ok).length;
 const summary = {
   timestamp: new Date().toISOString(),
-  usdaKeyMode: usdaKey ? 'custom' : 'DEMO_KEY',
   offProbe,
   geminiKeyPresent: !!geminiKey,
   cases: rows.length,

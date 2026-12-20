@@ -42,8 +42,6 @@ export interface Settings {
   groqModel: string;
   geminiApiKey: string;
   geminiModel: string;
-  /** Optional free USDA FoodData Central key; falls back to DEMO_KEY. */
-  usdaApiKey?: string;
   targets: MacroTargets;
   useSystemTheme: boolean;
   themeMode: 'system' | 'light' | 'dark';

@@ -14,15 +14,15 @@
 | File | Responsibility |
 |---|---|
 | `identify.ts` | Deterministic entity/item split, quantity/unit parsing, variants, preparation, country, category, mixed-component splitting. Generic vocabulary only; no brand/restaurant names or fixture values. |
-| `providers/usda.ts` | USDA FoodData Central live lookup. Branded/Survey/Foundation/SR groups, per-100 g nutrient mapping, food measures/serving weights, country, published date, 429/5xx retry, `DEMO_KEY` fallback. |
+| `providers/usda.ts` | USDA FoodData Central lookup. Personal key calls USDA directly (429/5xx retry); signed-in users without a personal key use the authenticated Supabase Edge Function proxy; signed-out users skip USDA and keep fallback providers. Branded/Survey/Foundation/SR groups, per-100 g nutrient mapping, food measures/serving weights, country, published date. No runtime `DEMO_KEY`. See `docs/usda-shared-access.md`. |
 | `providers/openfoodfacts.ts` | OFF name search with relevance filtering, pack weight/country/serving mapping, ODbL note. |
 | `providers/geminiResearch.ts` | Google-Search-grounded research; rejects ungrounded/uncited sources; source type derived from URL host; citations checked against `groundingMetadata`; marked `aiAssisted` and never `verified`. |
-| `providers/webResearch.ts` | Discovers official brand/restaurant sites via Bing RSS and optional AI URL hint, crawls same-site menu/nutrition links, fetches HTML/PDF through the Rust `web_fetch` command (SSRF guards, size/time limits, PDF text extraction), parses serving tables deterministically, and uses the existing Groq/Gemini provider (`generateAiText`) as a value-checked extraction fallback. |
+| `providers/webResearch.ts` | Discovers official brand/restaurant sites via DuckDuckGo Instant Answer entity metadata (`official_website`/official result), Bing RSS fallback (nutrition, calories/facts, product/ingredients, nutrition-PDF, menu-PDF and official-site queries) and optional AI URL hint; prefers exact product/nutrition links over variants and generic pages; crawls same-site menu/nutrition/product links up to depth 2 with per-fetch timeouts and a 12 s lookup budget; fetches HTML/PDF through the Rust `web_fetch` command (SSRF guards, size/time limits, PDF text extraction); parses serving tables and two-column per-100g/per-serving label tables deterministically; and uses the existing Groq/Gemini provider (`generateAiText`) only as a time-bounded, value-checked extraction fallback when no deterministic table matched. |
 | `providers/aiEstimate.ts` | Wraps existing AI parser as last-resort estimate; always `estimated` and requires confirmation. |
 | `rank.ts` | Deterministic source-type, exactness, entity, variant, country, recency, serving, inference and validation penalties; confidence classes `verified` / `strong` / `estimated` / `ambiguous`; close competing matches become ambiguous; AI/recipe never verified. |
 | `normalize.ts` | Basis-aware scaling; never converts ml<->g without a source-published density/measure; uses source piece/pack weights; refuses missing weights; rescaling for confirmation UI. |
 | `validate.ts` | Negative values, missing fields, Atwater energy consistency, implausible density, per-serving vs per-100 g cross-checks. |
-| `cache.ts` | Normalized entity/item/variant/country/quantity-unit/category key (version-prefixed `v2`); TTLs by source type; memory cache; SQLite adapter in `db.ts` (`nutrition_cache`). AI entries are cached as estimated and returned unchanged. |
+| `cache.ts` | Normalized entity/item/variant/country/quantity-unit/category key (version-prefixed `v3`); TTLs by source type; memory cache; SQLite adapter in `db.ts` (`nutrition_cache`). AI entries are cached as estimated and returned unchanged. |
 | `resolve.ts` | Cache -> mixed-component recursion -> provider fan-out with per-provider timeout/abort -> ranking -> conversion fallback to next usable candidate -> AI last resort -> evidence/alternatives/cache. |
 | `entry.ts` | Converts a resolution to `FoodEntry` with provenance JSON (source, URL, type, dates, matched food, serving+basis, per-basis and final values, method, confidence, components). |
 
@@ -33,7 +33,7 @@
 - `NutritionConfirm` modal shows matched food, portion/quantity editor, calories/macros, confidence badge, source attribution link, publication/retrieval dates, per-basis notes, warnings, alternative matches, re-lookup field, AI estimate button and manual-entry fallback.
 - `LogInput` auto-logs only `requiresConfirmation === false` results (verified/strong); queues confirmation for ambiguous/estimated/unresolved or conversion issues. Barcode scanner button and flow unchanged.
 - `TodaysLog` shows a confidence badge whose title contains source/matched-food/serving metadata.
-- Settings adds optional free USDA FDC key (blank uses `DEMO_KEY`), persisted locally and in synced settings.
+- Settings no longer exposes a personal USDA key input; signed-in users get built-in USDA access through the shared Supabase Edge Function proxy (60 uncached lookups/hour per user, 180-day shared cache, global upstream 429 breaker). Existing local keys are stripped from Supabase settings sync.
 
 ## 4. Policy compliance
 
@@ -84,7 +84,7 @@ Command: `npm run eval:nutrition:live` (5 cases, no cache, 15 s timeout, persona
 - Open Food Facts search probe: HTTP 200, 1 hit.
 - Latest run: resolved 5/5, 4 verified/strong, calorie MAE vs reference values 33.0 kcal; USDA returned 3/5 successes (2 intermittent HTTP 400 failures fell back to OFF).
 - Prior personal-key run: USDA 5/5 succeeded, resolved 5/5, 4 verified/strong, calorie MAE 33.6 kcal.
-- Gemini grounded research: no Gemini API key in environment for the eval script; skipped live. The app's live Gemini key currently hits HTTP 429 for Google-Search-grounded requests, which is why the direct official-site provider was added. Mocked grounded/ungrounded behavior covered by tests.
+- Gemini grounded research: not part of the default resolution pipeline (removed from `defaultProviders`); Gemini keys are only used for AI estimates/failover. The provider module remains unit-tested but is not invoked. Mocked grounded/ungrounded behavior covered by tests.
 - OFF + USDA results across runs:
   - Banana: 122 kcal vs reference 105, verified (USDA `Banana, raw`, 126 g serving)
   - 2 boiled eggs: 143–147 kcal vs reference 155, verified (USDA egg piece or OFF peeled egg)
@@ -96,9 +96,19 @@ Command: `npm run eval:nutrition:live` (5 cases, no cache, 15 s timeout, persona
 
 ## 6. Known limitations
 
-- USDA FDC can still rate-limit `DEMO_KEY` or intermittently return HTTP 400/429; configure a free personal key in Settings. App runtime does not read `.env`'s `USDA_API_KEY` automatically.
+- USDA FDC can return HTTP 400/429 or be globally unavailable (confirmed outage on 2026-12-20); signed-in users use the shared proxy with 60 uncached lookups/hour and a global 429 breaker. There is no personal client USDA key or `DEMO_KEY`; signed-out users skip USDA. App runtime does not read `.env`'s `USDA_API_KEY` automatically; it is the Edge Function secret and the live-eval script no longer uses a USDA key. When USDA fails, Open Food Facts/official/AI fallbacks still run; OFF brand queries also search the flavor term (e.g. `Amul vanilla`) so products like Amul Vanilla Ice Cream can surface. Legacy local `usdaApiKey` rows are deleted on startup, and cached resolutions no longer replay transient provider-unavailable warnings; cache key version is `v9`.
+- Shared USDA proxy migration and Edge Function were deployed to production on 2026-12-20 (unauthenticated/anon probes `401`); an authenticated end-to-end proxy lookup is not yet measured because USDA itself was down. Shared proxy handler behavior is tested with in-memory fakes. See `docs/usda-shared-access.md`.
+- Groq default model is `openai/gpt-oss-120b`. Local AI provider/model choices win over remote settings merges, so a user-selected model persists across reloads and syncs.
 - OFF search availability may vary and OFF nutrition is community-contributed; labels can differ by brand/serving. Confirmation handles close competing products.
-- Gemini grounded research requires web-search quota; if Google grounding returns 429, direct official-site research and other providers still run.
+- Gemini research is not part of the default resolution pipeline (no `gemini-research` provider calls or warnings). Gemini keys are only used for AI estimates/failover. If Google grounding returns 429, it no longer affects resolution.
 - Instant/homemade composite meals rely on recipe/AI estimates marked estimated and confirmed by the user.
 - Supabase remote schema migration applied via `supabase/migrations/20261217000000_entries_provenance.sql`; `barcode` plus provenance columns verified present through REST. Legacy fallback remains for older self-hosted schemas.
 - SQLite cache/migration paths are compiled and exercised indirectly; no automated Tauri SQLite runtime test.
+
+## 7. Shared USDA proxy verification (2026-12-20)
+
+- `npm run test:usda`: 19 checks passed (Edge Function auth/validation, cache hit/miss and negative cache, concurrent dedupe, 60/hour per-user limit, global 429 breaker, upstream failures, fixed endpoint/normalization, credential-leakage checks, proxy-only client flow/fallback, settings-sync stripping, GPT-OSS 120B default and local model precedence).
+- `npm run test:nutrition`: 35 checks passed. `npm run test:webresearch`: 11 checks passed (including DuckDuckGo official-site discovery, Tauri binary-JSON direct-fetch fallback, trusted non-matching official domains, exact product preference over no-added-sugar variants, broader official-site search queries, direct product-page preference, product-link crawl priority, official-site fallback, two-column per-100g label parsing, Naturals Mango Ice Cream official page resolution). `npm run test:eval`: 22 fixture cases passed. `npm run test:barcode`: 26 checks passed.
+- Live probe 2026-12-20: `naturals Mango Ice Cream` resolved in ~0.8 s to verified `222 kcal, 6 g protein, 22 g carbs, 9 g fat per 100 g` from `https://naturalicecreams.in/product/mango-ice-cream/` with no warnings; Open Food Facts' generic `Natural mango chunks` is listed only as an alternative. DuckDuckGo's Instant Answer API returns `Content-Type: application/x-javascript`; Rust `web_fetch` now treats JavaScript/ECMAScript content types as text (previously classified as binary, discarding the body), and web research also falls back to a direct CORS-enabled fetch when a runtime returns that response as binary. Rust `web_fetch` also raises the body cap from 250k to 2M chars because large official pages (e.g. naturalicecreams.in homepage 854k chars, product nutrition table at ~553k chars) had their product links and nutrition tables truncated before the frontend parser saw them.
+- `npx tsc --noEmit` and `npm run build`: pass. Edge Function `index.ts` bundles with esbuild (syntax/import check only).
+- **Deployed 2026-12-20:** `20261217000000_entries_provenance.sql` and `20261220000000_usda_shared_proxy.sql` applied; `usda-search` version 1 deployed with `verify_jwt: true`; `USDA_API_KEY` secret set; live unauthenticated and anon-bearer probes both returned HTTP 401. Not measured: authenticated end-to-end proxy lookup from a user session.
