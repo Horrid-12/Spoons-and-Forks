@@ -18,7 +18,7 @@ export const GROQ_MODELS: Record<string, string> = {
   'qwen/qwen3.8-27b': 'Qwen3.8 27B · detailed',
 };
 
-export const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b';
+export const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b';
 
 /** Retired Groq IDs still stored in local settings or Supabase. */
 const LEGACY_GROQ_MODELS: Record<string, string> = {
