@@ -19,20 +19,36 @@ interface SearchResult {
   snippet: string;
 }
 
-const MAX_DOCS = 10;
+const MAX_DOCS = 8;
 const MAX_AI_CHARS = 60_000;
+const DDG_TIMEOUT_MS = 2_500;
+const SEARCH_TIMEOUT_MS = 2_500;
+const DOC_TIMEOUT_MS = 6_000;
+const AI_HINT_TIMEOUT_MS = 4_000;
+const AI_EXTRACT_TIMEOUT_MS = 4_000;
+const LOOKUP_BUDGET_MS = 12_000;
 
 const isTauriRuntime = (): boolean =>
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-async function fetchRemote(url: string): Promise<RemoteDocument> {
+function raceTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms} ms`)), ms);
+    promise.then(
+      value => { clearTimeout(timer); resolve(value); },
+      error => { clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
+async function fetchRemote(url: string, timeoutMs = 15_000): Promise<RemoteDocument> {
   if (isTauriRuntime()) {
     const { invoke } = await import('@tauri-apps/api/core');
-    return invoke<RemoteDocument>('web_fetch', { url });
+    return raceTimeout(invoke<RemoteDocument>('web_fetch', { url }), timeoutMs, 'web fetch');
   }
   const res = await fetch(url, {
     headers: { Accept: 'text/html,application/xhtml+xml,application/pdf,*/*;q=0.5', 'User-Agent': 'Mozilla/5.0' },
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = await res.text();
@@ -88,33 +104,164 @@ export function domainMatchesEntityHost(host: string, entity: string): boolean {
   const cleanHost = host.replace(/^www\./i, '');
   const hostNoTld = cleanHost.split('.').slice(0, -1).join('');
   const hostSlug = slug(hostNoTld);
-  return hostSlug.includes(entitySlug);
+  if (hostSlug.includes(entitySlug)) return true;
+  // Plural brands often register the singular stem: "Naturals" -> naturalicecreams.in.
+  const stem = entitySlug.endsWith('s') && entitySlug.length >= 5 ? entitySlug.slice(0, -1) : '';
+  return stem.length >= 4 && hostSlug.includes(stem);
 }
 
-async function searchOfficialSeeds(entity: string, item: string): Promise<{ official: string[]; all: string[] }> {
-  const queries = [`${entity} ${item} nutrition`, `${entity} menu nutrition pdf`];
-  const official: string[] = [];
+async function searchOfficialSeeds(entity: string, item: string): Promise<{ official: { url: string; score: number }[]; all: string[] }> {
+  const queries = [
+    `${entity} ${item} nutrition`,
+    `${entity} ${item} calories nutrition facts`,
+    `${entity} ${item} product ingredients`,
+    `${entity} nutrition facts pdf`,
+    `${entity} menu nutrition pdf`,
+    `${entity} official website`,
+  ];
+  const official = new Map<string, number>();
   const all: string[] = [];
-  for (const query of queries) {
+
+  const scoreResult = (result: SearchResult): number => {
+    let path = result.url;
+    try { path = decodeURIComponent(new URL(result.url).pathname); } catch { /* keep raw URL */ }
+    const target = `${result.title} ${result.snippet} ${path}`.toLowerCase();
+    let score = 0;
+    if (/nutri|calorie|kcal|energy/.test(target)) score += 8;
+    if (/\.pdf(\b|$)/.test(path.toLowerCase()) || /\bpdf\b/.test(target)) score += 5;
+    if (/ingredient|serving|allergen/.test(target)) score += 3;
+    if (/product|menu|food|range|shop/.test(target)) score += 3;
+    const matched = tokens(item).filter(t => t.length >= 3 && target.includes(t)).length;
+    score += Math.min(6, matched * 2);
+    return score;
+  };
+
+  const collect = async (query: string) => {
     try {
       const url = `https://www.bing.com/search?format=rss&q=${encodeURIComponent(query)}`;
-      const doc = await fetchRemote(url);
-      if (doc.status < 200 || doc.status >= 300) continue;
+      const doc = await fetchRemote(url, SEARCH_TIMEOUT_MS);
+      if (doc.status < 200 || doc.status >= 300) return;
       for (const r of parseSearchRss(doc.body)) {
         if (!all.includes(r.url)) all.push(r.url);
-        if (domainMatchesEntityHost(hostOf(r.url), entity) && !official.includes(r.url)) official.push(r.url);
+        if (!domainMatchesEntityHost(hostOf(r.url), entity)) continue;
+        const score = scoreResult(r);
+        const previous = official.get(r.url);
+        if (previous === undefined || score > previous) official.set(r.url, score);
       }
     } catch {
       // Search is best-effort; AI site suggestion and direct crawl still work.
     }
+  };
+
+  await Promise.all(queries.map(collect));
+  const ranked = [...official.entries()]
+    .map(([url, score]) => ({ url, score }))
+    .sort((a, b) => b.score - a.score);
+  return { official: ranked, all };
+}
+
+const NON_OFFICIAL_HOSTS = [
+  'facebook.', 'instagram.', 'twitter.', 'x.com', 'youtube.', 'linkedin.', 'tiktok.', 'pinterest.',
+  'wikipedia.', 'wikidata.', 'duckduckgo.', 'google.', 'bing.', 'zomato.', 'swiggy.', 'amazon.',
+  'flipkart.', 'justdial.', 'tripadvisor.', 'yelp.',
+];
+
+function isLikelyOfficialHost(host: string): boolean {
+  if (!host) return false;
+  return !NON_OFFICIAL_HOSTS.some(blocked => host === blocked || host.startsWith(blocked) || host.includes(`.${blocked}`));
+}
+
+function ddgOfficialUrls(data: unknown, entity: string): string[] {
+  if (!data || typeof data !== 'object') return [];
+  const payload = data as {
+    Heading?: unknown;
+    Abstract?: unknown;
+    Infobox?: { content?: unknown; meta?: unknown };
+    Results?: unknown;
+  };
+  const infobox = payload.Infobox;
+  const entries = Array.isArray(infobox?.content) ? infobox.content as Record<string, unknown>[] : [];
+  const metaEntries = Array.isArray(infobox?.meta) ? infobox.meta as Record<string, unknown>[] : [];
+  const metaText = metaEntries.map(m => `${m.label ?? ''} ${m.value ?? ''}`).join(' ');
+  const entityHaystack = [
+    typeof payload.Heading === 'string' ? payload.Heading : '',
+    typeof payload.Abstract === 'string' ? payload.Abstract : '',
+    metaText,
+    entries.map(e => `${e.label ?? ''} ${typeof e.value === 'string' ? e.value : ''}`).join(' '),
+  ].join(' ');
+  const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (coverage(tokens(fold(entity)), fold(entityHaystack)) < 1) return [];
+
+  const urls: string[] = [];
+  const add = (value: unknown) => {
+    if (typeof value !== 'string') return;
+    const trimmed = value.trim();
+    if (!/^https?:\/\//i.test(trimmed)) return;
+    let normalized: string;
+    try { normalized = new URL(trimmed).toString(); } catch { return; }
+    const host = hostOf(normalized);
+    if (!isLikelyOfficialHost(host)) return;
+    if (!urls.includes(normalized)) urls.push(normalized);
+  };
+  for (const entry of entries) {
+    const dataType = typeof entry.data_type === 'string' ? entry.data_type.toLowerCase() : '';
+    const label = typeof entry.label === 'string' ? entry.label.toLowerCase() : '';
+    if (dataType === 'official_website' || /official\s*website|^website$/.test(label)) add(entry.value);
   }
-  return { official, all };
+  const results = Array.isArray(payload.Results) ? payload.Results as Record<string, unknown>[] : [];
+  for (const result of results) {
+    const text = typeof result.Text === 'string' ? result.Text : '';
+    const url = typeof result.FirstURL === 'string' ? result.FirstURL : '';
+    if (/official/i.test(text) || (url && domainMatchesEntityHost(hostOf(url), entity))) add(url);
+  }
+  return urls.slice(0, 4);
+}
+
+async function fetchDdgJson(url: string, timeoutMs: number): Promise<unknown> {
+  try {
+    const doc = await fetchRemote(url, timeoutMs);
+    if (doc.status >= 200 && doc.status < 300 && doc.body.trim()) return JSON.parse(doc.body);
+  } catch {
+    // Fall through to direct fetch (e.g. a runtime that classifies the JSON response as binary).
+  }
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+async function lookupDuckDuckGoOfficial(id: FoodIdentification, deadline: number): Promise<string[]> {
+  if (!id.entity) return [];
+  const rawWords = normalizeText(id.foodName).split(' ').filter(Boolean);
+  const lastTwo = rawWords.slice(-2).join(' ');
+  const queries = [...new Set([
+    `${id.entity} ${id.foodName}`,
+    lastTwo ? `${id.entity} ${lastTwo}` : '',
+    id.entity,
+  ].filter(Boolean))];
+  const urls: string[] = [];
+  await Promise.all(queries.map(async query => {
+    const remaining = deadline - Date.now();
+    if (remaining < 500) return;
+    try {
+      const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`;
+      const data = await fetchDdgJson(url, Math.min(DDG_TIMEOUT_MS, remaining));
+      for (const found of ddgOfficialUrls(data, id.entity!)) {
+        if (!urls.includes(found)) urls.push(found);
+      }
+    } catch {
+      // Entity lookup is best-effort; search engines and direct crawling remain.
+    }
+  }));
+  return urls;
 }
 
 async function aiSuggestedOfficialUrl(id: FoodIdentification, ctx: ResolveContext): Promise<string[]> {
   if (!id.entity || ctx.disableAi || (!ctx.groqApiKey && !ctx.geminiApiKey)) return [];
   try {
-    const prompt = `Return ONLY raw JSON: {"urls":["https://..."]}. List up to 2 official website URLs (homepage or menu/nutrition page) for the restaurant or brand "${id.entity}". Only include URLs you believe are the brand's own official site. Do not include search engines, directories or third-party retailers.`;
+    const prompt = `Return ONLY raw JSON: {"urls":["https://..."]}. List up to 2 official website URLs (homepage or menu/nutrition page) for the restaurant or brand "${id.entity}"${id.foodName ? ` that sells "${id.foodName}"` : ''}. Only include URLs you believe are the brand's own official site. Do not include search engines, directories or third-party retailers.`;
     const { text } = await generateAiText(prompt, ctxToAiSettings(ctx));
     const cleaned = text.replace(/```(?:json)?/gi, '');
     const match = cleaned.match(/\{[\s\S]*\}/);
@@ -140,7 +287,7 @@ function htmlToText(html: string): string {
     .join('\n');
 }
 
-function extractLinks(html: string, baseUrl: string): { url: string; score: number }[] {
+function extractLinks(html: string, baseUrl: string, queryTokens: string[] = []): { url: string; score: number }[] {
   const links: { url: string; score: number }[] = [];
   const seen = new Set<string>();
   const anchorRe = /<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
@@ -154,12 +301,21 @@ function extractLinks(html: string, baseUrl: string): { url: string; score: numb
     if (seen.has(href)) continue;
     seen.add(href);
     const label = decodeEntities(match[2].replace(/<[^>]+>/g, ' ')).toLowerCase();
-    const target = `${label} ${decodeURIComponent(url.pathname)}`.toLowerCase();
+    let path = url.pathname;
+    try { path = decodeURIComponent(url.pathname); } catch { /* keep raw path */ }
+    const target = `${label} ${path}`.toLowerCase();
     let score = 0;
-    if (/nutri|calorie|kcal/.test(target)) score += 8;
+    if (/nutri|calorie|kcal|energy/.test(target)) score += 8;
     if (/\.pdf(\b|$)/.test(url.pathname) || /pdf/.test(label)) score += 5;
-    if (/allergen/.test(target)) score += 3;
-    if (/menu|product|food/.test(target)) score += 2;
+    if (/ingredient|serving|allergen/.test(target)) score += 3;
+    if (/menu|product|food|range|shop|our-products/.test(target)) score += 3;
+    const targetTokens = tokens(target);
+    const matched = queryTokens.filter(t => t.length >= 3 && targetTokens.includes(t)).length;
+    if (matched > 0) score += Math.min(6, matched * 2);
+    const structural = new Set(['product', 'products', 'menu', 'shop', 'category', 'categories', 'item', 'page', 'food', 'range', 'our', 'pdf', 'nutrition', 'facts', 'ingredients', 'official', 'website']);
+    const querySet = new Set(queryTokens);
+    const extra = [...new Set(targetTokens)].filter(t => t.length >= 3 && !querySet.has(t) && !structural.has(t)).length;
+    if (extra > 0) score -= Math.min(8, extra * 2);
     if (score > 0) links.push({ url: href, score });
   }
   return links.sort((a, b) => b.score - a.score);
@@ -187,6 +343,7 @@ function parseNumericTail(line: string): { name: string; nums: number[] } | null
 /** Deterministic parse of the common "serving size + paired per-100g/per-serve columns" layout. */
 export function extractServingTable(text: string, id: FoodIdentification): {
   matchedFood: string;
+  basis: 'serving';
   servingGrams?: number;
   nutrition: NutritionValues;
 } | null {
@@ -216,9 +373,52 @@ export function extractServingTable(text: string, id: FoodIdentification): {
       fiber: numValue(String(pair(4))),
     };
     if (nutrition.calories === undefined) continue;
-    return { matchedFood: parsed.name, servingGrams: grams, nutrition };
+    return { matchedFood: parsed.name, basis: 'serving', servingGrams: grams, nutrition };
   }
   return null;
+}
+
+/**
+ * Deterministic parser for the common two-column label layout:
+ * "Energy (Kcal) 222", "Protein (g) 6", "Total Fat (g) 9".
+ */
+export function extractNutritionLabel(text: string, id: FoodIdentification): {
+  matchedFood: string;
+  basis: 'serving' | '100g';
+  servingGrams?: number;
+  nutrition: NutritionValues;
+} | null {
+  const lines = text.split(/\r?\n/).map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const readValue = (label: RegExp, reject?: RegExp): number | undefined => {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (reject?.test(line) || !label.test(line)) continue;
+      const cleaned = line.replace(/per\s*100\s*g(?:rams?)?/gi, '');
+      const numbers = [...cleaned.matchAll(/\d+(?:\.\d+)?/g)].map(m => Number(m[0])).filter(Number.isFinite);
+      if (numbers.length > 0) return numbers[numbers.length - 1];
+      const next = lines[i + 1]?.match(/^(\d+(?:\.\d+)?)\b/);
+      if (next) return Number(next[1]);
+    }
+    return undefined;
+  };
+
+  const calories = readValue(/\b(?:energy|calories)\b/i);
+  if (calories === undefined) return null;
+  const protein = readValue(/\bprotein\b/i);
+  const carbohydrates = readValue(/\bcarbohydrates?\b/i);
+  const fat = readValue(/\btotal\s+fat\b/i) ?? readValue(/\bfat\b/i, /\b(?:saturat|trans|polyunsaturat|monounsaturat)/i);
+  if (protein === undefined && carbohydrates === undefined && fat === undefined) return null;
+  if (calories > 1500 || (protein !== undefined && protein > 200) || (carbohydrates !== undefined && carbohydrates > 500) || (fat !== undefined && fat > 200)) return null;
+
+  const basis: 'serving' | '100g' = /\bper\s*100\s*g(?:rams?)?\b/i.test(text) || /\b100\s*g\b[^\n]{0,30}\b(?:energy|calories)\b/i.test(text)
+    ? '100g'
+    : 'serving';
+  return {
+    matchedFood: id.foodName,
+    basis,
+    servingGrams: basis === '100g' ? 100 : undefined,
+    nutrition: { calories, protein, carbohydrates, fat },
+  };
 }
 
 function aiExtractPrompt(id: FoodIdentification, text: string): string {
@@ -297,6 +497,15 @@ async function aiExtractWithProvider(text: string, id: FoodIdentification, ctx: 
   }
 }
 
+function urlSlugText(url: string): string {
+  try {
+    const segment = new URL(url).pathname.split('/').filter(Boolean).pop() ?? '';
+    return decodeURIComponent(segment).replace(/\.(?:html?|php|aspx?)$/i, '').replace(/[-_]+/g, ' ').trim();
+  } catch {
+    return '';
+  }
+}
+
 function candidateFrom(
   doc: RemoteDocument,
   id: FoodIdentification,
@@ -309,12 +518,17 @@ function candidateFrom(
 ): SourceCandidate | null {
   if (!id.entity) return null;
   const host = hostOf(doc.finalUrl);
-  if (!domainMatchesEntityHost(host, id.entity)) return null;
   const basis = extracted.basis ?? 'serving';
   const servingDescription = extracted.servingDescription
-    ?? (extracted.servingGrams !== undefined ? `${extracted.servingGrams} g` : '1 serving');
+    ?? (extracted.servingGrams !== undefined ? `${extracted.servingGrams} g` : basis === '100g' ? '100 g' : '1 serving');
   const foodTokens = tokens(id.foodName);
-  const matchedFood = extracted.matchedFood;
+  const slug = urlSlugText(doc.finalUrl);
+  const slugTokens = tokens(slug);
+  const slugCoversItem = doc.kind === 'html' && slugTokens.length > 0
+    && coverage(foodTokens, slug) >= 1;
+  const matchedFood = slugCoversItem
+    ? slug.replace(/\b[a-z]/g, c => c.toUpperCase())
+    : extracted.matchedFood;
   const exactness = gradeMatch(id, matchedFood, id.entity);
   if (exactness === 'generic') return null;
   const candidate: SourceCandidate = {
@@ -351,43 +565,60 @@ export function createWebResearchProvider(): NutritionProvider {
     supports: id => !!id.entity && id.category !== 'homemade',
     async lookup(id: FoodIdentification, signal: AbortSignal, ctx: ResolveContext): Promise<SourceCandidate[]> {
       if (!id.entity) return [];
+      const deadline = Date.now() + LOOKUP_BUDGET_MS;
       const now = ctx.now ? ctx.now() : Date.now();
       const officialHosts = new Set<string>();
-      const queue: { url: string; depth: number }[] = [];
-      const pushSeed = (url: string, depth = 0) => {
-        if (!queue.some(q => q.url === url)) queue.push({ url, depth });
+      const queue: { url: string; depth: number; score: number }[] = [];
+      const pushSeed = (url: string, depth = 0, score = 0) => {
+        const existing = queue.find(q => q.url === url);
+        if (existing) existing.score = Math.max(existing.score, score);
+        else queue.push({ url, depth, score });
       };
 
-      const found = await searchOfficialSeeds(id.entity, id.foodName);
-      if (signal.aborted) return [];
-      for (const url of found.official) {
+      const ddgUrls = await lookupDuckDuckGoOfficial(id, deadline);
+      for (const url of ddgUrls) {
         officialHosts.add(rootHost(hostOf(url)));
-        pushSeed(url);
+        pushSeed(url, 0, 10);
       }
       if (officialHosts.size === 0) {
-        const suggested = await aiSuggestedOfficialUrl(id, ctx);
+        const found = await searchOfficialSeeds(id.entity, id.foodName);
+        if (signal.aborted) return [];
+        for (const seed of found.official) {
+          officialHosts.add(rootHost(hostOf(seed.url)));
+          pushSeed(seed.url, 0, seed.score);
+        }
+      }
+      if (officialHosts.size === 0) {
+        const remaining = deadline - Date.now();
+        const suggested = remaining > 500
+          ? await raceTimeout(aiSuggestedOfficialUrl(id, ctx), Math.min(AI_HINT_TIMEOUT_MS, remaining), 'AI site hint').catch(() => [])
+          : [];
         for (const url of suggested) {
           const host = hostOf(url);
           if (domainMatchesEntityHost(host, id.entity)) {
             officialHosts.add(rootHost(host));
-            pushSeed(url);
+            pushSeed(url, 0, 8);
           }
         }
       }
       if (officialHosts.size === 0) return [];
+      const itemTokens = tokens(id.foodName);
 
       const visited = new Set<string>();
       const candidates: SourceCandidate[] = [];
+      const aiPages: { doc: RemoteDocument; text: string }[] = [];
       let fetched = 0;
-      let aiTried = 0;
 
-      while (queue.length > 0 && fetched < MAX_DOCS && !signal.aborted) {
+      while (queue.length > 0 && fetched < MAX_DOCS && !signal.aborted && Date.now() < deadline) {
+        queue.sort((a, b) => a.depth - b.depth || b.score - a.score);
         const next = queue.shift()!;
         if (visited.has(next.url)) continue;
         visited.add(next.url);
         let doc: RemoteDocument;
         try {
-          doc = await fetchRemote(next.url);
+          const remaining = deadline - Date.now();
+          if (remaining < 1000) break;
+          doc = await fetchRemote(next.url, Math.min(DOC_TIMEOUT_MS, remaining));
         } catch {
           continue;
         }
@@ -399,28 +630,45 @@ export function createWebResearchProvider(): NutritionProvider {
         const text = doc.kind === 'pdf' ? doc.body : doc.kind === 'html' ? htmlToText(doc.body) : doc.body;
         if (!text.trim()) continue;
 
-        const deterministic = extractServingTable(text, id);
+        const deterministic = extractServingTable(text, id) ?? extractNutritionLabel(text, id);
         if (deterministic) {
-          const c = candidateFrom(doc, id, { ...deterministic, basis: 'serving' }, false, now);
-          if (c) candidates.push(c);
-        } else if (aiTried < 2 && coverage(tokens(id.foodName), text) >= 1) {
-          aiTried++;
-          const extracted = await aiExtractWithProvider(text, id, ctx);
-          if (extracted) {
-            const c = candidateFrom(doc, id, extracted, true, now);
-            if (c) candidates.push(c);
+          const c = candidateFrom(doc, id, deterministic, false, now);
+          if (c) {
+            candidates.push(c);
+            if (c.exactness === 'exact') break;
           }
+        } else if (aiPages.length < 2 && coverage(tokens(id.foodName), text) >= 1) {
+          aiPages.push({ doc, text });
         }
 
         if (doc.kind === 'html' && next.depth < 2 && fetched < MAX_DOCS) {
-          for (const link of extractLinks(doc.body, doc.finalUrl)) {
+          for (const link of extractLinks(doc.body, doc.finalUrl, itemTokens)) {
             const linkHost = hostOf(link.url);
             if (!officialHosts.has(rootHost(linkHost))) continue;
             if (!visited.has(link.url) && !queue.some(q => q.url === link.url)) {
-              queue.push({ url: link.url, depth: next.depth + 1 });
+              queue.push({ url: link.url, depth: next.depth + 1, score: link.score });
             }
           }
-          queue.sort((a, b) => a.depth - b.depth);
+        }
+      }
+
+      // Only spend AI extraction time if no deterministic table matched.
+      if (candidates.length === 0 && aiPages.length > 0 && !signal.aborted) {
+        for (const page of aiPages) {
+          const remaining = deadline - Date.now();
+          if (remaining < 500) break;
+          const extracted = await raceTimeout(
+            aiExtractWithProvider(page.text, id, ctx),
+            Math.min(AI_EXTRACT_TIMEOUT_MS, remaining),
+            'AI extraction',
+          ).catch(() => null);
+          if (extracted) {
+            const c = candidateFrom(page.doc, id, extracted, true, now);
+            if (c) {
+              candidates.push(c);
+              if (c.exactness === 'exact') break;
+            }
+          }
         }
       }
       return candidates;

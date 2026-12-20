@@ -1,6 +1,7 @@
 import { parseServingSizeGrams, type BarcodeProduct, type NutritionValues } from '../../barcode';
 import { searchProductsByName } from '../../openfoodfacts';
 import { coverage, gradeMatch, tagTokens, tokens } from '../textMatch';
+import { FLAVOR_WORDS } from '../identify';
 import type { FoodIdentification, NutritionProvider, ResolveContext, SourceCandidate } from '../types';
 
 const COUNTRY_TAGS: Record<string, string> = {
@@ -19,9 +20,11 @@ export function createOpenFoodFactsProvider(): NutritionProvider {
     supports: id => id.category !== 'homemade',
     async lookup(id: FoodIdentification, signal: AbortSignal, ctx: ResolveContext): Promise<SourceCandidate[]> {
       const now = ctx.now ? ctx.now() : Date.now();
-      const terms = (id.entity
-        ? [`${id.entity} ${id.foodName}`, id.foodName]
-        : [id.foodName]).slice(0, 2);
+      const flavors = tokens(id.foodName).filter(t => FLAVOR_WORDS.has(t));
+      const terms = [...new Set([
+        ...(id.entity ? [`${id.entity} ${id.foodName}`, ...flavors.map(f => `${id.entity} ${f}`)] : []),
+        id.foodName,
+      ])].slice(0, 4);
       const settled = await Promise.allSettled(terms.map(async term => {
         if (signal.aborted) return [];
         return searchProductsByName(term);

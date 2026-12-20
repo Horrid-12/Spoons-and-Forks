@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 const MAX_REMOTE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 6 * 1024 * 1024;
-const MAX_TEXT_CHARS: usize = 250_000;
+const MAX_TEXT_CHARS: usize = 2_000_000;
 const OCRS_DETECTION_URL: &str = "https://ocrs-models.s3-accelerate.amazonaws.com/text-detection.onnx";
 const OCRS_RECOGNITION_URL: &str = "https://ocrs-models.s3-accelerate.amazonaws.com/text-recognition.onnx";
 
@@ -97,7 +97,12 @@ async fn fetch_remote_document(url: &str) -> Result<RemoteDocument, String> {
             body: text.chars().take(MAX_TEXT_CHARS).collect(),
         });
     }
-    let is_text = content_type.contains("text") || content_type.contains("html") || content_type.contains("xml") || content_type.contains("json");
+    let is_text = content_type.contains("text")
+        || content_type.contains("html")
+        || content_type.contains("xml")
+        || content_type.contains("json")
+        || content_type.contains("javascript")
+        || content_type.contains("ecmascript");
     if !is_text {
         return Ok(RemoteDocument {
             status,

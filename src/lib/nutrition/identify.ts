@@ -30,6 +30,14 @@ const FOOD_WORDS = new Set([
   'mocha', 'frappe', 'soda', 'beer', 'wine', 'whisky', 'vodka', 'rum', 'cocktail', 'mocktail',
 ]);
 
+/** Flavor/variant words that belong to the dish, not to the brand prefix. */
+export const FLAVOR_WORDS = new Set([
+  'vanilla', 'chocolate', 'strawberry', 'mango', 'butterscotch', 'pistachio', 'pista',
+  'kesar', 'saffron', 'caramel', 'coffee', 'cappuccino', 'mocha', 'cookies', 'berry', 'berries',
+  'fruit', 'banana', 'orange', 'lemon', 'lime', 'rose', 'elaichi', 'cardamom', 'badam', 'almond',
+  'coconut', 'hazelnut', 'peanut', 'peanuts', 'tender',
+]);
+
 /** Modifier words that may sit inside the dish name without turning it into a brand. */
 const MODIFIER_WORDS = new Set([
   'veg', 'vegetarian', 'nonveg', 'non', 'vegan', 'egg', 'eggless', 'cheese', 'cheesy', 'butter',
@@ -39,6 +47,7 @@ const MODIFIER_WORDS = new Set([
   'masala', 'tandoori', 'peri', 'peri-peri', 'barbeque', 'bbq', 'smoked', 'whole', 'wheat',
   'multigrain', 'brown', 'white', 'red', 'green', 'sweet', 'salted', 'unsalted', 'low', 'fat',
   'sugar', 'free', 'diet', 'zero', 'lite', 'light', 'regular', 'special', 'deluxe', 'premium',
+  ...FLAVOR_WORDS,
 ]);
 
 const VARIANT_WORDS = new Set([
@@ -47,6 +56,7 @@ const VARIANT_WORDS = new Set([
   'small', 'single', 'double', 'mini', 'jumbo', 'classic', 'original', 'crispy', 'creamy', 'grilled',
   'fried', 'baked', 'steamed', 'boiled', 'roasted', 'raw', 'tandoori', 'smoked', 'whole', 'wheat',
   'multigrain', 'brown', 'diet', 'zero', 'lite', 'light', 'premium', 'deluxe',
+  ...FLAVOR_WORDS,
 ]);
 
 const PREPARATION_WORDS: Record<string, PreparationStyle> = {

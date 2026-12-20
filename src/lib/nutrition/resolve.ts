@@ -4,7 +4,6 @@ import { identifyFood } from './identify';
 import { buildResolved, consumedAmountFor, sumResolved } from './normalize';
 import { classifyConfidence, rankCandidates } from './rank';
 import { createAiEstimateProvider } from './providers/aiEstimate';
-import { createGeminiResearchProvider } from './providers/geminiResearch';
 import { createOpenFoodFactsProvider } from './providers/openfoodfacts';
 import { createUsdaProvider } from './providers/usda';
 import { createWebResearchProvider } from './providers/webResearch';
@@ -23,7 +22,6 @@ export function defaultProviders(ctx: ResolveContext): NutritionProvider[] {
     createOpenFoodFactsProvider(),
     createWebResearchProvider(),
   ];
-  if ((ctx.geminiApiKey ?? '').trim()) providers.push(createGeminiResearchProvider());
   return ctx.providers ? ctx.providers : providers;
 }
 
@@ -183,7 +181,12 @@ async function storeCache(ctx: ResolveContext, key: string, resolution: Nutritio
   if (!ctx.cache) return;
   if (!resolution.selected && resolution.evidence.length === 0) return;
   const sourceType = ttlSourceType(resolution);
-  const toStore: NutritionResolution = { ...resolution, cached: false };
+  // Provider outages are transient; don't replay "unavailable" warnings from cache.
+  const toStore: NutritionResolution = {
+    ...resolution,
+    cached: false,
+    warnings: resolution.warnings.filter(w => !/^[\w -]+ unavailable: /i.test(w)),
+  };
   await ctx.cache.put({
     key,
     resolution: toStore,
