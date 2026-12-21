@@ -10,7 +10,7 @@
   <a href="https://github.com/Horrid-12/Spoons-and-Forks/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/Horrid-12/Spoons-and-Forks?style=flat-square&amp;logo=github&amp;logoColor=white"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square&amp;logo=opensourceinitiative&amp;logoColor=white"></a>
   <a href="https://tauri.app/"><img alt="Platforms: Windows, macOS, Linux, Android" src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-4C1D95?style=flat-square&amp;logo=tauri&amp;logoColor=white"></a>
-  <a href="https://v2.tauri.app/"><img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-2.11-FFC131?style=flat-square&amp;logo=tauri&amp;logoColor=black"></a>
+  <a href="https://v2.tauri.app/"><img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-2.13-FFC131?style=flat-square&amp;logo=tauri&amp;logoColor=black"></a>
   <a href="https://supabase.com/"><img alt="Supabase" src="https://img.shields.io/badge/Supabase-Auth%20%2B%20DB-3FCF8E?style=flat-square&amp;logo=supabase&amp;logoColor=black"></a>
   <a href="https://react.dev/"><img alt="React" src="https://img.shields.io/badge/React-18.3-61DAFB?style=flat-square&amp;logo=react&amp;logoColor=black"></a>
   <a href="https://www.typescriptlang.org/"><img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&amp;logo=typescript&amp;logoColor=white"></a>
@@ -91,7 +91,7 @@ Spoons and Forks uses a modern Tauri 2 architecture with a React + TypeScript fr
 | Layer | Stack |
 |---|---|
 | Frontend | <img alt="React" src="https://img.shields.io/badge/React-18.3.1-61DAFB?style=flat-square&amp;logo=react&amp;logoColor=black"> <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.9.3-3178C6?style=flat-square&amp;logo=typescript&amp;logoColor=white"> <img alt="Vite" src="https://img.shields.io/badge/Vite-5.4.21-646CFF?style=flat-square&amp;logo=vite&amp;logoColor=white"> <img alt="TailwindCSS" src="https://img.shields.io/badge/TailwindCSS-3.4.19-06B6D4?style=flat-square&amp;logo=tailwindcss&amp;logoColor=white"> |
-| Runtime | <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2.11.2-FFC131?style=flat-square&amp;logo=tauri&amp;logoColor=black"> <img alt="Rust" src="https://img.shields.io/badge/Rust-1.77.2%2B-000000?style=flat-square&amp;logo=rust&amp;logoColor=white"> |
+| Runtime | <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2.13-FFC131?style=flat-square&amp;logo=tauri&amp;logoColor=black"> <img alt="Rust" src="https://img.shields.io/badge/Rust-1.77.2%2B-000000?style=flat-square&amp;logo=rust&amp;logoColor=white"> |
 | Database | <img alt="SQLite" src="https://img.shields.io/badge/SQLite-Tauri%20SQL%20Plugin%202.4.0-003B57?style=flat-square&amp;logo=sqlite&amp;logoColor=white"> |
 | Backend Services | <img alt="Supabase" src="https://img.shields.io/badge/Supabase-2.108.0-3FCF8E?style=flat-square&amp;logo=supabase&amp;logoColor=black"> |
 | AI | Groq API + Google Gemini (selectable primary + automatic failover) |
@@ -137,6 +137,7 @@ Create `.env` from `.env.example` with the following variables (required when bu
 | `VITE_SUPABASE_URL` | Yes | Supabase project URL |
 | `VITE_SUPABASE_KEY` | Yes | Supabase anon/public key |
 | `VITE_GOOGLE_WEB_CLIENT_ID` | Android only | Google **Web** OAuth client ID (never the client secret). Used as `serverClientId` for native Google Sign-In |
+| `USDA_API_KEY` | Server only | Supabase Edge Function secret used by `usda-search`; not bundled into or read by the local app |
 
 ### Google Sign-In Setup
 
@@ -153,7 +154,7 @@ Desktop uses the browser + `spoonsandforks://auth-callback` deep-link flow. Andr
 
 Meal parsing is configured inside the app under **Settings**:
 
-- **Groq (recommended default)** — create a free key at [console.groq.com/keys](https://console.groq.com/keys). Models: `GPT-OSS 20B` (default · fastest), `GPT-OSS 120B` (balanced), and `Qwen3.8 27B` (detailed).
+- **Groq (recommended default)** — create a free key at [console.groq.com/keys](https://console.groq.com/keys). Models: `GPT-OSS 120B` (default · balanced), `GPT-OSS 20B` (fastest), and `Qwen3.8 27B` (detailed).
 - **Gemini** — create an `AIza...` key from [Google AI Studio](https://aistudio.google.com/apikey). Models: `Gemini 4 Hydrogen` (default), `Gemini 3.8 Flash`, and `Gemini 3.5 Flash-Lite`.
 - You can choose either **Groq** or **Gemini** as your primary provider in Settings; when both keys are stored, the other provider acts as an automatic fallback. A provider's key is sent only to that provider.
 - If you sign in to Supabase, both API keys are included in the synced `user_settings` payload (light/dark palettes and theme mode remain local on merge).

@@ -75,7 +75,7 @@ Spoons and Forks runs a **React + TypeScript SPA inside a Tauri v2 WebView**, ba
 | --- | --- | --- |
 | **Supabase Auth & Postgres** | HTTPS REST + PKCE / ID Token | Authentication (email/password, Google OAuth, native Google ID token) and cloud sync for `entries` and `user_settings`. Also hosts service-role-only USDA proxy state tables. |
 | **Supabase Edge Function (`usda-search`)** | `POST /functions/v1/usda-search` | Authenticated shared proxy to USDA FoodData Central (Deno + `npm:@supabase/supabase-js@2`). Holds the server-side `USDA_API_KEY`, caches results atomically (`180d` hit / `24h` empty), enforces per-user rate limits (`60/hr`), and trips a global upstream 429 circuit breaker (`300s` default, capped at `900s`). |
-| **USDA FoodData Central** | `api.nal.usda.gov/fdc/v1/foods/search` | Government nutrition database (`government-db`). Called directly only when the user enters a personal key in Settings; otherwise proxied via `usda-search`. |
+| **USDA FoodData Central** | `api.nal.usda.gov/fdc/v1/foods/search` | Government nutrition database (`government-db`). Client lookups go through the authenticated `usda-search` proxy; no direct client call or personal key. |
 | **Open Food Facts** | `world.openfoodfacts.org/api/v2/product/{barcode}.json` & `search.openfoodfacts.org/search` | Packaged food barcode lookup & name search (`nutrition-db`, ODbL). |
 | **Bing RSS Search + Brand Sites** | `www.bing.com/search?format=rss&q=...` + official HTML/PDF URLs | Discovers official brand/restaurant pages and extracts nutrition tables via Rust `web_fetch`. |
 | **Groq API** | `api.groq.com/openai/v1/chat/completions` | Primary default AI provider (BYO key in Settings) for fallback estimation, AI-assisted extraction from official docs, and legacy meal splitting. |
@@ -115,7 +115,7 @@ Spoons and Forks/
 │   │   └── decor.tsx                # Coastal ornaments, icons, section headers
 │   └── lib/
 │       ├── db.ts                    # SQLite schema/migrations, mutex lock, Supabase sync, caches
-│       ├── settingsSync.ts          # Strips local-only usdaApiKey & merges remote settings
+│       ├── settingsSync.ts          # Strips legacy usdaApiKey & merges remote settings
 │       ├── supabaseClient.ts        # Supabase PKCE client (exports url/anonKey for proxy)
 │       ├── oauth.ts                 # Browser OAuth + spoonsandforks:// deep-link listener
 │       ├── googleAuth.ts            # Native Android Google Credential Manager wrapper
@@ -156,7 +156,7 @@ Spoons and Forks/
 ├── supabase/
 │   ├── functions/usda-search/       # Deno Edge Function proxy (index.ts + core.ts)
 │   └── migrations/                  # Postgres migrations (entries provenance, usda proxy tables)
-└── tests/                           # Unit & live eval suites (barcode, nutrition, eval, webresearch)
+└── tests/                           # Unit & live eval suites (barcode, nutrition, eval, webresearch, usda proxy)
 ```
 
 ---
@@ -199,7 +199,7 @@ sequenceDiagram
 
 **Key details:**
 - **Logical days:** `useFoodLog` filters `todaysEntries` via `getLogicalDayString(timestamp, dayStartHour)`, so late-night logs before `dayStartHour` count toward the previous day.
-- **Settings merge precedence:** `settingsSync.ts` (`toSyncPayload()` / `mergeRemoteSettings()`) ensures device palette colors, `themeMode`, personal `usdaApiKey` (never synced to Supabase, stripped on push/pull), and non-empty local AI API keys win over remote values; remote settings fill in missing fields.
+- **Settings merge precedence:** `settingsSync.ts` (`toSyncPayload()` / `mergeRemoteSettings()`) ensures device palette colors, `themeMode`, legacy `usdaApiKey` (stripped on push/pull; never synced), and non-empty local AI API keys win over remote values; remote settings fill in missing fields.
 - **Legacy migration:** `importFromLocalStorage()` migrates old `nutrack-log` and `spoons-and-forks-settings` keys into SQLite once and removes them.
 
 ---
@@ -212,7 +212,7 @@ Submitted text from [LogInput.tsx](src/components/LogInput.tsx) is split on comm
 2. **Cache lookup:** Checks SQLite `nutrition_cache` for an unexpired `v3` entry; returns immediately on hit.
 3. **Mixed-item recursion:** If multiple components are detected (`depth < 2`), each resolves recursively and is combined via `combineMixed()`.
 4. **Parallel evidence providers (15s timeout each):**
-   - **USDA FoodData Central** (direct with personal key, or via the authenticated `usda-search` JWT proxy).
+   - **USDA FoodData Central** (via the authenticated `usda-search` JWT proxy; signed-out users skip USDA).
    - **Open Food Facts** text search (`nutrition-db`).
    - **Official Web Research** (when an entity is present and non-homemade): Bing RSS / AI site hint -> Rust `web_fetch` -> HTML/PDF parsing or grounded AI extraction.
    - **Gemini Grounded Research** (when `geminiApiKey` is set; verifies citation hosts against grounding metadata).
@@ -236,7 +236,7 @@ Submitted text from [LogInput.tsx](src/components/LogInput.tsx) is split on comm
 - **AI guardrails:** AI-generated estimates are *never* marked `verified` or `strong`, and always require confirmation.
 - **Official web grounding:** `webResearch.ts` only accepts documents whose final host matches the identified brand/entity, and checks every AI-extracted numeric value appears verbatim in the source text (`numberAppearsInSource`).
 - **Gemini grounding:** `geminiResearch.ts` rejects any source whose domain does not match `groundingMetadata.groundingChunks`.
-- **USDA key fallback & caching:** In `usda.ts`, if the user has a personal `usdaApiKey`, it queries USDA directly first (falling back to the authenticated `usda-search` Edge Function proxy on failure). Without a personal key, signed-in users go straight through `usda-search` (which caches hits for 180 days, empty results for 24 hours, rate-limits uncached lookups to 60/hour/user, and runs a global 429 circuit breaker). Signed-out users without a personal key skip USDA cleanly.
+- **USDA proxy & caching:** In `usda.ts`, signed-in users go through the authenticated `usda-search` Edge Function proxy (which caches hits for 180 days, empty results for 24 hours, rate-limits uncached lookups to 60/hour/user, and runs a global 429 circuit breaker). Signed-out users skip USDA cleanly. There is no personal USDA key or direct client call.
 - **Portion conversion fallback:** If the #1 ranked candidate cannot convert to the requested unit (e.g., "2 pieces" vs. per-cup serving), `resolveFood()` falls through to the next ranked candidate that can.
 
 ---
@@ -258,7 +258,7 @@ Triggered from `LogInput.tsx`, [BarcodeScanner.tsx](src/components/BarcodeScanne
 
 1. **Provider order:** Configured primary (`groq` or `gemini`) first, then the other provider if its API key is present.
 2. **Model order per provider:** Selected model first (with legacy ID normalization, e.g., retired Llama 3.x IDs -> `openai/gpt-oss-*`), then remaining models for that provider:
-   - **Groq:** `openai/gpt-oss-20b` (default), `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`
+   - **Groq:** `openai/gpt-oss-120b` (default), `openai/gpt-oss-20b`, `qwen/qwen3.8-27b`
    - **Gemini:** `gemini-4-hydrogen` (default), `gemini-3.8-flash`, `gemini-3.5-flash-lite`
 3. **Failure policy:**
    - `401` / `403` -> abandon provider immediately (bad key), move to secondary provider.
@@ -433,21 +433,21 @@ Defined in [.env.example](.env.example):
 | `VITE_SUPABASE_URL` | Frontend build (Vite) | Supabase project URL (required; throws on startup if missing). |
 | `VITE_SUPABASE_KEY` | Frontend build (Vite) | Supabase anon/public key (required). |
 | `VITE_GOOGLE_WEB_CLIENT_ID` | Frontend build (Vite) | Google **Web** OAuth client ID (no client secret) passed as `serverClientId` to Android Credential Manager. |
-| `USDA_API_KEY` | Edge Function secret & CLI eval (`eval:nutrition:live`) | Shared key held server-side by `usda-search` (never shipped to clients); optional personal key for users in Settings (stored locally only, stripped from Supabase sync). |
+| `USDA_API_KEY` | Edge Function secret | Shared key held server-side by `usda-search` (never shipped to clients or read by the local app/eval script). |
 
-User-supplied runtime keys stored locally in SQLite `settings`: `groqApiKey`, `geminiApiKey`, `usdaApiKey`.
+User-supplied runtime keys stored locally in SQLite `settings`: `groqApiKey`, `geminiApiKey`.
 
 ---
 
 ## Security & Trust Boundaries
 
-- **Server-side secret isolation & abuse controls (`usda-search`):** The shared `USDA_API_KEY` lives only in the Supabase Edge Function environment. The `usda_search_cache`, `usda_rate_limits`, and `usda_upstream_state` tables enable RLS and revoke all access from `anon`/`authenticated`; only `service_role` can call the atomic claim/store/release/rate-limit RPCs. Personal `usdaApiKey` values are stripped on both push and pull via `settingsSync.ts` and cleaned from `public.user_settings` by migration [20261220000000_usda_shared_proxy.sql](supabase/migrations/20261220000000_usda_shared_proxy.sql).
+- **Server-side secret isolation & abuse controls (`usda-search`):** The shared `USDA_API_KEY` lives only in the Supabase Edge Function environment. The `usda_search_cache`, `usda_rate_limits`, and `usda_upstream_state` tables enable RLS and revoke all access from `anon`/`authenticated`; only `service_role` can call the atomic claim/store/release/rate-limit RPCs. Legacy `usdaApiKey` values are stripped on both push and pull via `settingsSync.ts`, deleted locally on startup, and cleaned from `public.user_settings` by migration [20261220000000_usda_shared_proxy.sql](supabase/migrations/20261220000000_usda_shared_proxy.sql).
 - **Remote fetch / SSRF protection (`src-tauri/src/lib.rs`):** `validate_remote_url()` allows only `http`/`https`, rejects `localhost`, `.local`, `.internal`, and private/loopback/link-local/unspecified/broadcast IPv4 & IPv6 literals, validates the final URL after up to 5 redirects, and caps payloads (`web_fetch`: 8 MB / 250k chars / 15s timeout; `web_ocr_image`: 6 MB / 12k×12k px / 20s timeout).
 - **On-device barcode decoding:** Camera frames and selected photos are decoded locally via ZXing in the WebView; images are never uploaded.
 - **Auth & token hygiene:** Supabase uses PKCE flow (`flowType: 'pkce'`). On Android, no Google client secret is shipped; [googleAuth.ts](src/lib/googleAuth.ts) checks the ID token's `aud` claim locally before handing it to Supabase for server-side verification. OAuth deep-link logs redact `code=...`.
 - **Prompt injection defense:** `geminiResearch.ts` instructs the model to treat food input as data only; `webResearch.ts` verifies every AI-extracted numeric value appears in the fetched official document text before accepting a candidate.
 - **Signed desktop updates:** Updater payloads are verified with the minisign public key configured in `src-tauri/tauri.conf.json`.
-- **Known configuration note:** `src-tauri/tauri.conf.json` currently sets `"csp": null` to allow direct WebView requests to user-configured AI endpoints, Supabase, USDA, and Open Food Facts. (See [SECURITY-AUDIT.md](SECURITY-AUDIT.md) for historical security notes.)
+- **Known configuration note:** `src-tauri/tauri.conf.json` currently sets `"csp": null` to allow direct WebView requests to user-configured AI endpoints, Supabase, and Open Food Facts. (See [SECURITY-AUDIT.md](SECURITY-AUDIT.md) for historical security notes.)
 
 ---
 
@@ -464,4 +464,5 @@ User-supplied runtime keys stored locally in SQLite `settings`: `groqApiKey`, `g
 | `npm run test:nutrition` | `esbuild` + Node | Runs [tests/nutrition.test.ts](tests/nutrition.test.ts) (offline pipeline unit tests). |
 | `npm run test:eval` | `esbuild` + Node | Runs [tests/nutrition-eval.test.ts](tests/nutrition-eval.test.ts) against [fixtures/nutrition-cases.ts](tests/fixtures/nutrition-cases.ts). |
 | `npm run test:webresearch` | `esbuild` + Node | Runs [tests/webresearch.test.ts](tests/webresearch.test.ts). |
+| `npm run test:usda` | `esbuild` + Node | Runs [tests/usda-proxy.test.ts](tests/usda-proxy.test.ts) (shared proxy handler, client flow, settings-sync stripping). |
 | `npm run eval:nutrition:live` | `esbuild` + Node (`--env-file-if-exists=.env`) | Runs live nutrition resolution evaluation against real APIs. |

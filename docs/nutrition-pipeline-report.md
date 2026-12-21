@@ -14,7 +14,7 @@
 | File | Responsibility |
 |---|---|
 | `identify.ts` | Deterministic entity/item split, quantity/unit parsing, variants, preparation, country, category, mixed-component splitting. Generic vocabulary only; no brand/restaurant names or fixture values. |
-| `providers/usda.ts` | USDA FoodData Central lookup. Personal key calls USDA directly (429/5xx retry); signed-in users without a personal key use the authenticated Supabase Edge Function proxy; signed-out users skip USDA and keep fallback providers. Branded/Survey/Foundation/SR groups, per-100 g nutrient mapping, food measures/serving weights, country, published date. No runtime `DEMO_KEY`. See `docs/usda-shared-access.md`. |
+| `providers/usda.ts` | USDA FoodData Central lookup. Signed-in users use the authenticated Supabase Edge Function proxy; signed-out users skip USDA and keep fallback providers; there is no personal client key or direct USDA call. Branded/Survey/Foundation/SR groups, per-100 g nutrient mapping, food measures/serving weights, country, published date. No runtime `DEMO_KEY`. See `docs/usda-shared-access.md`. |
 | `providers/openfoodfacts.ts` | OFF name search with relevance filtering, pack weight/country/serving mapping, ODbL note. |
 | `providers/geminiResearch.ts` | Google-Search-grounded research; rejects ungrounded/uncited sources; source type derived from URL host; citations checked against `groundingMetadata`; marked `aiAssisted` and never `verified`. |
 | `providers/webResearch.ts` | Discovers official brand/restaurant sites via DuckDuckGo Instant Answer entity metadata (`official_website`/official result), Bing RSS fallback (nutrition, calories/facts, product/ingredients, nutrition-PDF, menu-PDF and official-site queries) and optional AI URL hint; prefers exact product/nutrition links over variants and generic pages; crawls same-site menu/nutrition/product links up to depth 2 with per-fetch timeouts and a 12 s lookup budget; fetches HTML/PDF through the Rust `web_fetch` command (SSRF guards, size/time limits, PDF text extraction); parses serving tables and two-column per-100g/per-serving label tables deterministically; and uses the existing Groq/Gemini provider (`generateAiText`) only as a time-bounded, value-checked extraction fallback when no deterministic table matched. |
@@ -33,7 +33,7 @@
 - `NutritionConfirm` modal shows matched food, portion/quantity editor, calories/macros, confidence badge, source attribution link, publication/retrieval dates, per-basis notes, warnings, alternative matches, re-lookup field, AI estimate button and manual-entry fallback.
 - `LogInput` auto-logs only `requiresConfirmation === false` results (verified/strong); queues confirmation for ambiguous/estimated/unresolved or conversion issues. Barcode scanner button and flow unchanged.
 - `TodaysLog` shows a confidence badge whose title contains source/matched-food/serving metadata.
-- Settings no longer exposes a personal USDA key input; signed-in users get built-in USDA access through the shared Supabase Edge Function proxy (60 uncached lookups/hour per user, 180-day shared cache, global upstream 429 breaker). Existing local keys are stripped from Supabase settings sync.
+- Settings no longer exposes a personal USDA key input; signed-in users get built-in USDA access through the shared Supabase Edge Function proxy (60 uncached lookups/hour per user, 180-day shared cache, global upstream 429 breaker). Legacy local `usdaApiKey` rows are deleted on startup and stripped from Supabase settings sync.
 
 ## 4. Policy compliance
 
@@ -79,7 +79,7 @@ Regression fixture `Rolls Mania Veg Cheese Roll`: 619 kcal from the exact offici
 
 ### Live network evaluation (measured this run)
 
-Command: `npm run eval:nutrition:live` (5 cases, no cache, 15 s timeout, personal `USDA_API_KEY` supplied via `.env`, never bundled).
+Command: `npm run eval:nutrition:live` (5 cases, no cache, 15 s timeout; run before the shared-proxy migration, when a personal `USDA_API_KEY` was supplied via `.env` and never bundled. The current script skips USDA outside a signed-in app and no longer reads `USDA_API_KEY`).
 
 - Open Food Facts search probe: HTTP 200, 1 hit.
 - Latest run: resolved 5/5, 4 verified/strong, calorie MAE vs reference values 33.0 kcal; USDA returned 3/5 successes (2 intermittent HTTP 400 failures fell back to OFF).
