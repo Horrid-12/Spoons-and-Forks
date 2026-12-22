@@ -223,9 +223,14 @@ export async function resolveFood(input: string, ctx: ResolveContext = {}, depth
   let ranked = rankCandidates(id, candidates, now);
   let allStatus = status;
 
-  // AI last resort / recipe-estimate alternative: only when weak or missing results.
+  // AI last resort / recipe-estimate alternative: when results are missing/weak
+  // or when no ranked source can be converted to the requested portion unit.
+  const hasConvertibleCandidate = ranked.some(r =>
+    buildResolved(r.candidate, id.quantity, id.unit, r.validation) !== null
+  );
   const needsEstimate =
     ranked.length === 0 ||
+    !hasConvertibleCandidate ||
     (id.category === 'homemade' && ranked[0]?.candidate.exactness !== 'exact') ||
     (!!id.entity && ranked[0]?.candidate.exactness !== 'exact');
 

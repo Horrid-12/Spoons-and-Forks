@@ -154,7 +154,10 @@ Step 2: Interpret food and drink as the finished item a person would normally be
   - Curry, dal or stir-fry served with rice or roti → include both the dish and the accompaniment.
 - Only use the plain, dry or unsweetened version when the user explicitly says so: "plain", "dry", "black", "no milk", "no sugar", "no butter", "no dressing", "unsweetened", "americano" or "espresso".
 - Never estimate a finished dish as only one raw component (e.g. coffee powder, dry bread, plain flour, raw rice) when the input names the prepared dish.
-- If no portion, cup or slice size is given, assume a typical single serving (about 200–300 ml for drinks, 1 slice for bread, 1 bowl for cereal or salad).
+- Respect explicit quantities and units. Return the total nutrition for the entire amount named, not for one unit, unless no amount is given. Examples: "5 chapati" means the total for 5 chapatis; "2 eggs" means the total for 2 eggs; "200 g paneer" means the total for 200 g. Do not multiply the quantity twice.
+- Use realistic standard portions. For common Indian home-cooked foods: 1 chapati/roti/phulka (~30-35 g whole wheat) is about 100-120 kcal, 1 plain paratha about 170 kcal, 1 idli about 50 kcal, 1 plain dosa about 130 kcal. Scale these by the stated quantity.
+- Do not add side dishes or accompaniments unless they are named or part of the dish (for example, do not add curry or rice to plain roti/chapati).
+- If no quantity, portion, cup or slice size is given, assume a typical single serving (about 200-300 ml for drinks, 1 slice for bread, 1 bowl for cereal or salad).
 
 Step 3: This input is exactly one food item.
 

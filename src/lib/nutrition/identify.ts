@@ -6,7 +6,7 @@ import type { FoodCategory, FoodIdentification, PortionUnit, PreparationStyle } 
  */
 const FOOD_WORDS = new Set([
   'roll', 'rolls', 'burger', 'burgers', 'pizza', 'pizzas', 'pasta', 'noodle', 'noodles', 'rice', 'biryani',
-  'curry', 'dal', 'daal', 'paneer', 'paratha', 'parathas', 'parotta', 'roti', 'rotis', 'naan', 'kulcha',
+  'curry', 'dal', 'daal', 'paneer', 'paratha', 'parathas', 'parotta', 'roti', 'rotis', 'chapati', 'chapatis', 'chappati', 'chappatis', 'phulka', 'phulkas', 'naan', 'kulcha',
   'dosa', 'dosas', 'idli', 'idlis', 'vada', 'vadas', 'samosa', 'samosas', 'sandwich', 'sandwiches', 'wrap',
   'wraps', 'salad', 'salads', 'soup', 'soups', 'coffee', 'tea', 'chai', 'toast', 'bread', 'butter', 'cheese',
   'egg', 'eggs', 'chicken', 'mutton', 'beef', 'pork', 'fish', 'prawn', 'prawns', 'veg', 'vegetable',
@@ -254,6 +254,19 @@ function extractVariants(text: string): string[] {
   return [...out];
 }
 
+/** Common home-cooked staples; branded/packaged versions still use normal providers. */
+const HOME_COOKED_STAPLES = new Set([
+  'roti', 'rotis', 'chapati', 'chapatis', 'phulka', 'phulkas', 'fulka', 'fulkas',
+  'chutney', 'chutneys',
+]);
+
+function isDefaultHomemade(item: string): boolean {
+  const words = item.toLowerCase().split(/[\s-]+/).map(w => w.replace(/[^a-z]/g, '')).filter(Boolean);
+  if (words.length === 0) return false;
+  return words.some(w => HOME_COOKED_STAPLES.has(w))
+    && words.every(w => HOME_COOKED_STAPLES.has(w) || MODIFIER_WORDS.has(w) || FOOD_WORDS.has(w));
+}
+
 function extractPreparation(text: string): PreparationStyle {
   for (const token of text.toLowerCase().split(/[\s,]+/)) {
     const clean = token.replace(/[^a-z-]/g, '');
@@ -274,7 +287,6 @@ export function identifyFood(input: string, countryHint?: string): FoodIdentific
   const original = input.trim();
   const parsed = parseQuantity(original);
   const variants = extractVariants(original);
-  const preparation = HOMEMADE_CUES.test(original) ? 'homemade' : extractPreparation(original);
   const country = extractCountry(original) ?? countryHint;
   const ambiguities: string[] = [];
 
@@ -290,6 +302,10 @@ export function identifyFood(input: string, countryHint?: string): FoodIdentific
 
   const { entity, item } = splitEntity(working);
   const foodName = titleCase(item);
+  const defaultHomemade = !entity && !PACKAGING_CUES.test(original) && isDefaultHomemade(item);
+  const preparation: PreparationStyle = HOMEMADE_CUES.test(original)
+    ? 'homemade'
+    : defaultHomemade ? 'homemade' : extractPreparation(original);
 
   let category: FoodCategory;
   if (splitComponents(original).length > 1) category = 'mixed';

@@ -24,21 +24,30 @@ export function createAiEstimateProvider(): NutritionProvider {
       const item = items[0];
       if (!item) return [];
       const now = ctx.now ? ctx.now() : Date.now();
+      // The model returns totals for the whole input; candidates store per-unit
+      // values because the resolver applies the parsed quantity again.
+      const units = id.quantity > 0 ? id.quantity : 1;
+      const perUnit = (value: number) => Math.round((value / units) * 10) / 10;
+      const unit = id.unit;
       return [{
         id: `ai:${item.description}`,
         sourceName: `AI estimate (${settings.aiProvider === 'gemini' ? 'Gemini' : 'Groq'})`,
         sourceType: 'ai-estimate',
         retrievedAt: now,
-        matchedFood: item.description,
+        matchedFood: id.foodName || item.description,
         entity: id.entity,
         nutrition: {
-          calories: item.calories,
-          protein: item.protein,
-          carbohydrates: item.carbs,
-          fat: item.fat,
+          calories: perUnit(item.calories),
+          protein: perUnit(item.protein),
+          carbohydrates: perUnit(item.carbs),
+          fat: perUnit(item.fat),
         },
         basis: 'serving',
-        serving: { description: '1 typical serving (AI-assumed)' },
+        serving: {
+          description: unit === 'unknown' ? '1 typical serving (AI-assumed)' : `1 ${unit} (AI-assumed)`,
+          pieces: unit === 'piece' || unit === 'slice' ? 1 : undefined,
+          grams: unit === 'gram' || unit === 'kilogram' ? 1 : undefined,
+        },
         exactness: 'generic',
         inferred: true,
         evidenceNote: 'AI-generated estimate with no published source. Not verified nutrition data.',

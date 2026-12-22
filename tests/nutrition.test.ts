@@ -95,6 +95,25 @@ await check('identify: flavor words stay with the dish, not the brand', () => {
   assert.ok(id.variants.includes('vanilla'));
 });
 
+await check('identify: plain roti/chapati are homemade staples; branded ones stay branded', () => {
+  for (const text of ['5 Roti', '5 Chapati']) {
+    const id = identifyFood(text);
+    assert.equal(id.category, 'homemade');
+    assert.equal(id.preparation, 'homemade');
+    assert.equal(id.entity, undefined);
+    assert.equal(id.quantity, 5);
+  }
+  const branded = identifyFood('Pran Chapati');
+  assert.equal(branded.entity, 'Pran');
+  assert.equal(branded.foodName, 'Chapati');
+  assert.equal(branded.category, 'restaurant');
+  const chutney = identifyFood('1 TBSP Peanut Chutney');
+  assert.equal(chutney.category, 'homemade');
+  assert.equal(chutney.preparation, 'homemade');
+  assert.equal(chutney.unit, 'tablespoon');
+  assert.equal(chutney.quantity, 1);
+});
+
 await check('identify: generic dishes do not invent brands', () => {
   for (const text of ['paneer parathas', 'cheese roll', 'chicken tikka masala', 'Banana']) {
     assert.equal(identifyFood(text).entity, undefined, text);
@@ -477,6 +496,76 @@ await check('openfoodfacts provider: uses search service, normalizes brands, pro
     assert.equal(r.unresolved, true);
     assert.equal(r.providerStatus?.[0].ok, false);
     assert.match(r.providerStatus?.[0].error ?? '', /503/);
+  });
+});
+
+await check('resolver: homemade roti/chapati skip packaged OFF matches', async () => {
+  const id = identifyFood('5 Chapati');
+  assert.equal(createOpenFoodFactsProvider().supports(id), false);
+  await withFetch(async () => {
+    throw new Error('Open Food Facts should not be queried for homemade chapati');
+  }, async () => {
+    const r = await resolveFood('5 Chapati', baseCtx({ providers: [createOpenFoodFactsProvider()], timeoutMs: 500 }));
+    assert.equal(r.unresolved, true);
+  });
+});
+
+await check('resolver: falls back to AI estimate when no source is convertible', async () => {
+  const per100g: NutritionProvider = {
+    id: 'off-like', sourceType: 'nutrition-db', supports: () => true,
+    async lookup() {
+      return [candidate({
+        id: 'off:peanut-chutney', sourceName: 'Open Food Facts', sourceType: 'nutrition-db',
+        matchedFood: 'Peanut Chutney', basis: '100g', serving: { description: '100 g' },
+        nutrition: { calories: 300, protein: 12, carbohydrates: 20, fat: 18 }, exactness: 'exact',
+      })];
+    },
+  };
+  await withFetch(async (url, init) => {
+    assert.match(url, /api\.groq\.com/);
+    const posted = JSON.parse(String(init?.body ?? '{}')) as { messages?: Array<{ content?: string }> };
+    assert.match(posted.messages?.[0]?.content ?? '', /Peanut Chutney/);
+    return mockResponse({ choices: [{ message: { content: JSON.stringify({
+      edible: true, calories: 80, protein: 3, carbs: 4, fat: 6,
+    }) } }] });
+  }, async () => {
+    const r = await resolveFood('1 TBSP Peanut Chutney', baseCtx({
+      providers: [per100g], disableAi: false, timeoutMs: 500, aiProvider: 'groq',
+      groqApiKey: 'test-key', groqModel: 'openai/gpt-120b',
+    }));
+    assert.equal(r.selected?.evidence.sourceType, 'ai-estimate');
+    assert.equal(r.selected?.calories, 80);
+    assert.equal(r.confidence, 'estimated');
+    assert.equal(r.unresolved, false);
+  });
+});
+
+await check('ai estimate: respects explicit quantity without double-scaling', async () => {
+  const aiResponse = (calories: number, protein: number, carbs: number, fat: number) => mockResponse({
+    choices: [{ message: { content: JSON.stringify({ edible: true, calories, protein, carbs, fat }) } }],
+  });
+  await withFetch(async (url, init) => {
+    assert.match(url, /api\.groq\.com/);
+    const posted = JSON.parse(String(init?.body ?? '{}')) as { messages?: Array<{ content?: string }> };
+    const prompt = posted.messages?.[0]?.content ?? '';
+    assert.match(prompt, /Respect explicit quantities/);
+    return prompt.includes('User input: "200 g paneer"') ? aiResponse(600, 40, 6, 44) : aiResponse(600, 18, 105, 5);
+  }, async () => {
+    const ctx = baseCtx({
+      providers: [], disableAi: false, timeoutMs: 500, aiProvider: 'groq',
+      groqApiKey: 'test-key', groqModel: 'openai/gpt-oss-120b',
+    });
+    const pieces = await resolveFood('5 Chapati', ctx);
+    assert.equal(pieces.selected?.calories, 600);
+    assert.equal(pieces.selected?.protein, 18);
+    assert.equal(pieces.selected?.quantity, 5);
+    assert.equal(pieces.selected?.evidence.sourceType, 'ai-estimate');
+    assert.equal(pieces.confidence, 'estimated');
+
+    const weighed = await resolveFood('200 g paneer', ctx);
+    assert.equal(weighed.selected?.calories, 600);
+    assert.equal(weighed.selected?.consumedGrams, 200);
+    assert.equal(weighed.confidence, 'estimated');
   });
 });
 
