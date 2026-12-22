@@ -1,6 +1,6 @@
 import { parseServingSizeGrams, type BarcodeProduct, type NutritionValues } from '../../barcode';
 import { searchProductsByName } from '../../openfoodfacts';
-import { coverage, gradeMatch, tagTokens, tokens } from '../textMatch';
+import { brandMentionsFood, coverage, gradeMatch, tagTokens, tokens } from '../textMatch';
 import { FLAVOR_WORDS } from '../identify';
 import type { FoodIdentification, NutritionProvider, ResolveContext, SourceCandidate } from '../types';
 
@@ -45,6 +45,9 @@ export function createOpenFoodFactsProvider(): NutritionProvider {
         const relevant = coverage(tokens(id.foodName), haystack) > 0
           || (!!id.entity && coverage(tokens(id.entity), haystack) > 0);
         if (!relevant) continue;
+        // Packaged products are branded data. Never surface them for an
+        // unbranded generic/homemade query unless the query names that brand.
+        if (!id.entity && id.category !== 'packaged' && !brandMentionsFood(id.foodName, product.brand)) continue;
         const country = product.countries?.map(c => COUNTRY_TAGS[c.toLowerCase()]).find(Boolean);
         const packGrams = /^(?:.*\s)?[\d.,]+\s*(?:g|kg)\b/i.test(product.quantity ?? '')
           ? parseServingSizeGrams(product.quantity)

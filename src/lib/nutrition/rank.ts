@@ -1,4 +1,5 @@
 import type { FoodIdentification, RankedCandidate, SourceCandidate, SourceType, Confidence } from './types';
+import { brandMentionsFood } from './textMatch';
 import { validateCandidate } from './validate';
 
 const SOURCE_WEIGHT: Record<SourceType, number> = {
@@ -98,9 +99,17 @@ export function rankCandidates(id: FoodIdentification, candidates: SourceCandida
     seen.add(key);
     return true;
   });
-  const relevant = id.entity
-    ? unique.filter(c => !c.entity || entityMatches(id, c) !== false)
-    : unique;
+  const relevant = unique.filter(c => {
+    if (id.entity) return !c.entity || entityMatches(id, c) !== false;
+    if (
+      c.entity &&
+      id.category !== 'packaged' &&
+      c.sourceType !== 'ai-estimate' &&
+      c.sourceType !== 'recipe-estimate' &&
+      !brandMentionsFood(id.foodName, c.entity)
+    ) return false;
+    return true;
+  });
   return relevant
     .map(c => scoreCandidate(id, c, now))
     .sort((a, b) => b.score - a.score || a.candidate.id.localeCompare(b.candidate.id));

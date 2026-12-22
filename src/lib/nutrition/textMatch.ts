@@ -40,6 +40,14 @@ export function coverage(needles: string[], haystack: string): number {
   return coveredTokens(needles, haystack) / needles.length;
 }
 
+/** True when the queried food name itself names the brand. */
+export function brandMentionsFood(foodName: string, brand?: string): boolean {
+  const brandTokens = tokens(brand ?? '');
+  if (brandTokens.length === 0) return false;
+  const queryTokens = new Set(tokens(foodName));
+  return brandTokens.every(t => queryTokens.has(t));
+}
+
 function extraMeaningfulTokens(needles: string[], haystack: string, allowed: string[] = []): number {
   const expected = new Set([...tokens(needles.join(' ')), ...tokens(allowed.join(' '))]);
   const pool = new Set(tokens(haystack));

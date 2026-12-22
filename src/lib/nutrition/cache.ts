@@ -17,7 +17,7 @@ const norm = (s: string | undefined): string => (s ?? '').toLowerCase().replace(
 
 export function cacheKey(id: FoodIdentification): string {
   // Version prefix invalidates cached resolutions after pipeline behaviour changes.
-  return ['v11',
+  return ['v12',
     norm(id.entity) || '-',
     norm(id.foodName) || '-',
     [...id.variants].map(v => norm(v)).sort().join(',') || '-',

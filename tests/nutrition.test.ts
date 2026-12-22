@@ -226,6 +226,21 @@ await check('ranking: exact official match beats generic database entry', () => 
   assert.equal(cls.requiresConfirmation, false);
 });
 
+await check('ranking: unbranded generic queries drop unrelated branded candidates', () => {
+  const apple = identifyFood('Apple');
+  const branded = candidate({
+    id: 'off:gogo', sourceType: 'nutrition-db', entity: 'GOGO SQUEEZ FRUITZ',
+    matchedFood: 'GOGO SQUEEZ FRUITZ APPLE APPLE', exactness: 'exact',
+  });
+  assert.equal(rankCandidates(apple, [branded], NOW).length, 0);
+  const oreo = identifyFood('Oreo');
+  const oreoCandidate = candidate({
+    id: 'off:oreo', sourceType: 'nutrition-db', entity: 'Oreo',
+    matchedFood: 'Oreo', exactness: 'exact',
+  });
+  assert.equal(rankCandidates(oreo, [oreoCandidate], NOW).length, 1);
+});
+
 await check('ranking: generic dish is not accepted for a named brand', () => {
   const id = identifyFood('Rolls Mania Veg Cheese Roll');
   const generic = candidate({ id: 'generic', sourceType: 'government-db', matchedFood: 'Vegetable Cheese Roll', nutrition: { calories: 200, protein: 6, carbohydrates: 25, fat: 8 }, exactness: 'generic', entity: undefined });
@@ -496,6 +511,41 @@ await check('openfoodfacts provider: uses search service, normalizes brands, pro
     assert.equal(r.unresolved, true);
     assert.equal(r.providerStatus?.[0].ok, false);
     assert.match(r.providerStatus?.[0].error ?? '', /503/);
+  });
+});
+
+await check('openfoodfacts provider: skips brands for unbranded generic queries, keeps named brands', async () => {
+  const hits = [
+    {
+      code: '1', product_name: 'Apple Apple', brands: ['GOGO SQUEEZ'], serving_size: '1 pouch', serving_quantity: 90,
+      nutriments: { 'energy-kcal_100g': 75, proteins_100g: 0.5, carbohydrates_100g: 18, fat_100g: 0 },
+    },
+    {
+      code: '2', product_name: 'Apple butter, apple', serving_size: '1 tbsp', serving_quantity: 17,
+      nutriments: { 'energy-kcal_100g': 1200, proteins_100g: 0.5, carbohydrates_100g: 40, fat_100g: 41 },
+    },
+  ];
+  await withFetch(async url => {
+    assert.match(url, /^https:\/\/search\.openfoodfacts\.org\/search\?/);
+    return mockResponse({ hits });
+  }, async () => {
+    const apple = await createOpenFoodFactsProvider().lookup(
+      identifyFood('Apple'), new AbortController().signal, baseCtx({ timeoutMs: 500 }),
+    );
+    assert.equal(apple.length, 0);
+    const r = await resolveFood('Apple', baseCtx({ providers: [createOpenFoodFactsProvider()], timeoutMs: 500 }));
+    assert.equal(r.unresolved, true);
+    assert.equal(r.evidence.length, 0);
+  });
+  await withFetch(async () => mockResponse({ hits: [{
+    code: '3', product_name: 'Oreo', brands: ['Oreo'], serving_size: '3 cookies', serving_quantity: 34,
+    nutriments: { 'energy-kcal_100g': 483, proteins_100g: 5, carbohydrates_100g: 68, fat_100g: 21 },
+  }] }), async () => {
+    const oreo = await createOpenFoodFactsProvider().lookup(
+      identifyFood('Oreo'), new AbortController().signal, baseCtx({ timeoutMs: 500 }),
+    );
+    assert.equal(oreo.length, 1);
+    assert.equal(oreo[0].entity, 'Oreo');
   });
 });
 
