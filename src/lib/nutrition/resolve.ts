@@ -27,6 +27,7 @@ export function defaultProviders(ctx: ResolveContext): NutritionProvider[] {
 }
 
 function methodFor(sourceType: SourceType, inferred: boolean, aiAssisted = false): ResolutionMethod {
+  if (sourceType === 'personal') return 'personal-preference';
   if (sourceType === 'ai-estimate') return 'ai-estimate';
   if (aiAssisted) return 'ai-assisted-research';
   if (sourceType === 'recipe-estimate' || inferred) return 'recipe-estimate';
@@ -249,11 +250,39 @@ export async function resolveFood(input: string, ctx: ResolveContext = {}, depth
             : undefined,
         }
       : combined;
-    return attachRestrictions({
+    const definition = personal.definition;
+    const definitionNotes = [
+      definition.preparation ? `Preparation: ${definition.preparation}` : '',
+      definition.servingDescription ? `Serving: ${definition.servingDescription}` : '',
+      definition.notes ? `Notes: ${definition.notes}` : '',
+    ].filter(Boolean).join(' | ');
+    const withPersonalSource: NutritionResolution = {
       ...resolution,
-      warnings: [...new Set([...personal.warnings, ...resolution.warnings])],
-      requiresConfirmation: resolution.requiresConfirmation || personal.requiresConfirmation,
-      personalized: { definitionId: personal.definition.id, definitionName: personal.definition.name },
+      method: 'personal-preference',
+      selected: resolution.selected
+        ? {
+            ...resolution.selected,
+            servingDescription: definition.servingDescription || resolution.selected.servingDescription,
+            evidence: {
+              ...resolution.selected.evidence,
+              sourceName: `Your saved preference: ${definition.name}`,
+              sourceUrl: undefined,
+              publishedAt: undefined,
+              sourceType: 'personal',
+              matchedFood: definition.name,
+              servingDescription: definition.servingDescription || resolution.selected.evidence.servingDescription,
+              resolutionMethod: 'personal-preference',
+              exactness: personal.requiresConfirmation ? 'generic' : 'exact',
+              notes: [definitionNotes, resolution.selected.evidence.notes].filter(Boolean).join(' | ') || undefined,
+            },
+          }
+        : undefined,
+    };
+    return attachRestrictions({
+      ...withPersonalSource,
+      warnings: [...new Set([...personal.warnings, ...withPersonalSource.warnings])],
+      requiresConfirmation: withPersonalSource.requiresConfirmation || personal.requiresConfirmation,
+      personalized: { definitionId: definition.id, definitionName: definition.name },
     });
   }
 

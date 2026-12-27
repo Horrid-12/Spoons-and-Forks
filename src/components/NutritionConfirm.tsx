@@ -128,8 +128,10 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
   };
 
   const e = scaled?.evidence ?? chosen?.evidence;
-  const isEstimate = e ? (e.inferred || e.sourceType === 'ai-estimate' || e.sourceType === 'recipe-estimate') : false;
   const confidence = e?.confidence ?? 'ambiguous';
+  const isEstimate = e
+    ? (e.inferred || e.sourceType === 'ai-estimate' || e.sourceType === 'recipe-estimate' || confidence === 'estimated')
+    : false;
 
   return (
     <AnimatedModal isOpen className="max-w-lg animate-modal-enter" style={{ maxHeight: '90vh' }}>
@@ -217,12 +219,15 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
               <div className="text-[11px] space-y-1">
                 <p>
                   <span className="font-bold" style={{ color: CONFIDENCE_COLOR[confidence] }}>{CONFIDENCE_LABEL[confidence]}</span>
-                  {isEstimate ? ' — estimate, not published nutrition' : ' — published source'}
+                  {e?.sourceType === 'personal'
+                    ? (isEstimate ? ' - your saved definition (estimated serving)' : ' - your saved definition')
+                    : isEstimate ? ' - estimate, not published nutrition' : ' - published source'}
                 </p>
                 <p style={{ color: 'var(--onSurfaceVariant)' }}>
                   Source: {e?.sourceType === 'ai-estimate' ? 'AI estimate (no published source)' : e?.sourceName}
                   {e?.sourceUrl && <a href={e.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 ml-1 underline" style={{ color: 'var(--accent)' }}>open <ExternalLink className="w-3 h-3" /></a>}
                 </p>
+                {e?.notes && <p style={{ color: 'var(--onSurfaceVariant)' }}>Saved: {e.notes}</p>}
                 {e?.matchedFood && <p style={{ color: 'var(--onSurfaceVariant)' }}>Matched: {e.matchedFood}</p>}
                 {e?.servingDescription && <p style={{ color: 'var(--onSurfaceVariant)' }}>Source serving: {e.servingDescription}</p>}
                 {e?.publishedAt && <p style={{ color: 'var(--onSurfaceVariant)' }}>Published: {e.publishedAt}</p>}

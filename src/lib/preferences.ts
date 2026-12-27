@@ -255,9 +255,10 @@ function ingredientQuery(name: string, quantity: number | undefined, unit: Ingre
  */
 export function matchPersonalPreference(profile: PersonalFoodProfile | undefined, id: FoodIdentification): PersonalPreferenceMatch | null {
   if (!profile || profile.definitions.length === 0) return null;
-  if (id.entity) return null;
   if (id.quantityExplicit && EXPLICIT_AMOUNT_UNITS.includes(id.unit)) return null;
-  const inputKey = normalizeFoodKey(id.foodName);
+  // Match the full name including any guessed entity: "Filter Coffee" matches a
+  // saved "Filter Coffee" but does not fall back to a generic "Coffee" alias.
+  const inputKey = normalizeFoodKey(id.entity ? `${id.entity} ${id.foodName}` : id.foodName);
   if (!inputKey) return null;
 
   const matches = profile.definitions

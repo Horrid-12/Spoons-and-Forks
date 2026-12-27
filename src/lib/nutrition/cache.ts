@@ -11,6 +11,7 @@ export const CACHE_TTL_MS: Record<SourceType, number> = {
   'third-party': 14 * DAY,
   'recipe-estimate': 30 * DAY,
   'ai-estimate': 7 * DAY,
+  personal: 30 * DAY,
 };
 
 const norm = (s: string | undefined): string => (s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();

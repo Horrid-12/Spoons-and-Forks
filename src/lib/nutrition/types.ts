@@ -14,13 +14,13 @@ export type PreparationStyle =
   | 'fried' | 'grilled' | 'baked' | 'steamed' | 'boiled' | 'roasted' | 'raw' | 'homemade' | 'unknown';
 
 export type SourceType =
-  | 'official' | 'label' | 'government-db' | 'nutrition-db' | 'third-party' | 'recipe-estimate' | 'ai-estimate';
+  | 'official' | 'label' | 'government-db' | 'nutrition-db' | 'third-party' | 'recipe-estimate' | 'ai-estimate' | 'personal';
 
 export type Exactness = 'exact' | 'variant' | 'generic';
 
 export type ResolutionMethod =
   | 'published-source' | 'database-match' | 'recipe-estimate' | 'ai-estimate'
-  | 'ai-assisted-research' | 'mixed-components' | 'unresolved';
+  | 'ai-assisted-research' | 'mixed-components' | 'personal-preference' | 'unresolved';
 
 export interface ParsedQuantity {
   value: number;

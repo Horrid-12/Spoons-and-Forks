@@ -68,6 +68,9 @@ await check('preferences: custom salad definition resolves its ingredients', asy
   assert.equal(r.selected?.calories, 54);
   assert.ok(r.evidence.length >= 4);
   assert.ok(r.warnings.some(w => w.includes('Using your saved Salad')));
+  assert.equal(r.method, 'personal-preference');
+  assert.equal(r.selected?.evidence.sourceType, 'personal');
+  assert.equal(r.selected?.evidence.sourceName, 'Your saved preference: Salad');
 });
 
 await check('preferences: coffee default resolves to latte with milk', async () => {
@@ -91,6 +94,37 @@ await check('preferences: coffee default resolves to latte with milk', async () 
   assert.equal(r.componentResults?.[0].identification.foodName, 'Milk');
   assert.equal(r.componentResults?.[1].identification.foodName, 'Espresso');
   assert.equal(r.selected?.calories, 121);
+  assert.equal(r.method, 'personal-preference');
+  assert.equal(r.selected?.evidence.sourceType, 'personal');
+  assert.equal(r.selected?.evidence.resolutionMethod, 'personal-preference');
+  assert.match(r.selected?.evidence.sourceName ?? '', /Your saved preference: Coffee/);
+});
+
+await check('preferences: saved definition is the source for a named preference like Filter Coffee', async () => {
+  const filterCoffee = profile({
+    definitions: [{
+      id: 'filter-coffee', name: 'Filter Coffee', aliases: ['Coffee', 'Kafi'], preparation: 'Latte',
+      servingDescription: '1 cup', notes: 'Less Sugar', updatedAt: 1, ingredients: [],
+    }],
+  });
+  const provider = lookupProvider(name => [{
+    id: name, sourceName: 'Reference', sourceType: 'official', retrievedAt: NOW,
+    matchedFood: name, nutrition: { calories: 60, protein: 3, carbohydrates: 5, fat: 3 },
+    basis: 'serving', serving: { description: '1 cup', ml: 240 }, exactness: 'exact',
+  }]);
+  const r = await resolveFood('Filter Coffee', ctxFor(filterCoffee, [provider]));
+  assert.equal(r.identification.entity, 'Filter');
+  assert.equal(r.personalized?.definitionName, 'Filter Coffee');
+  assert.equal(r.method, 'personal-preference');
+  assert.equal(r.selected?.evidence.sourceType, 'personal');
+  assert.equal(r.selected?.evidence.sourceName, 'Your saved preference: Filter Coffee');
+  assert.equal(r.selected?.evidence.resolutionMethod, 'personal-preference');
+  assert.equal(r.componentResults?.[0].identification.foodName, 'Latte');
+  assert.match(r.selected?.evidence.notes ?? '', /Less Sugar/);
+
+  // A brand/entity qualifier must not silently use the generic Coffee alias.
+  const branded = await resolveFood("McDonald's Coffee", ctxFor(filterCoffee, [provider]));
+  assert.equal(branded.personalized, undefined);
 });
 
 await check('preferences: explicit black coffee overrides latte default', async () => {

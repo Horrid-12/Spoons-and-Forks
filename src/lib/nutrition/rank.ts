@@ -10,6 +10,7 @@ const SOURCE_WEIGHT: Record<SourceType, number> = {
   'third-party': 55,
   'recipe-estimate': 35,
   'ai-estimate': 10,
+  personal: 100,
 };
 
 const CREDIBLE: Set<SourceType> = new Set(['official', 'label', 'government-db', 'nutrition-db']);
