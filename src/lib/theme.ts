@@ -1,4 +1,4 @@
-import type { Settings } from '../types';
+import type { Settings, ThemePresetId } from '../types';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
@@ -32,6 +32,7 @@ export type DarkPalette = {
   darkCardColor: string;
   darkFontColor: string;
 };
+export type ThemePreview = Pick<Settings, 'themeMode' | 'themePreset'> & PaletteColors & DarkPalette;
 
 type RGB = [number, number, number];
 
@@ -73,9 +74,156 @@ export function deriveDarkPalette(light: PaletteColors): DarkPalette {
   };
 }
 
+type ThemeTokens = {
+  primary: string;
+  onPrimary: string;
+  ivory: string;
+  muted: string;
+  outlineVariant: string;
+  secondaryContainer: string;
+  onSecondaryContainer: string;
+  primaryContainer: string;
+  plate: string;
+  patternA: string;
+  patternB: string;
+};
+
+export interface ThemePreset {
+  id: ThemePresetId;
+  name: string;
+  description: string;
+  light: PaletteColors;
+  dark: DarkPalette;
+  tokens: { light: ThemeTokens; dark: ThemeTokens };
+}
+
+const COASTAL_LIGHT_TOKENS: ThemeTokens = {
+  primary: '#243F83',
+  onPrimary: '#FFFDF7',
+  ivory: '#FFFDF7',
+  muted: '#6F7890',
+  outlineVariant: '#D7CEB9',
+  secondaryContainer: '#E8EEDB',
+  onSecondaryContainer: '#43551E',
+  primaryContainer: '#E5EAF5',
+  plate: '#F2E8CF',
+  patternA: '#243F83',
+  patternB: '#FFFDF7',
+};
+
+const COASTAL_DARK_TOKENS: ThemeTokens = {
+  primary: '#8FA9E8',
+  onPrimary: '#101827',
+  ivory: '#E8EDF7',
+  muted: '#AFB8CC',
+  outlineVariant: '#46516D',
+  secondaryContainer: '#33421F',
+  onSecondaryContainer: '#DCEBAF',
+  primaryContainer: '#2A3757',
+  plate: '#C9BFA7',
+  patternA: '#101827',
+  patternB: '#8FA9E8',
+};
+
+export const THEME_PRESETS: ThemePreset[] = [
+  {
+    id: 'coastal',
+    name: 'Coastal',
+    description: 'Citrus, cobalt and warm ivory paper.',
+    light: { accentColor: '#78952D', bgColor: '#FFFFFF', cardColor: '#FFFDF7', fontColor: '#25345B' },
+    dark: { darkAccentColor: '#a7c553', darkBgColor: '#2d3441', darkCardColor: '#434c61', darkFontColor: '#d6d7d1' },
+    tokens: { light: COASTAL_LIGHT_TOKENS, dark: COASTAL_DARK_TOKENS },
+  },
+  {
+    id: 'coffee',
+    name: 'Coffeehouse',
+    description: 'Crema, espresso ink and steamed-milk paper.',
+    light: { accentColor: '#A8643A', bgColor: '#F7EFE5', cardColor: '#FFF9F0', fontColor: '#33241B' },
+    dark: { darkAccentColor: '#D9975F', darkBgColor: '#1E1713', darkCardColor: '#2B211B', darkFontColor: '#F0E4D6' },
+    tokens: {
+      light: {
+        primary: '#4A2F23',
+        onPrimary: '#FFF8ED',
+        ivory: '#FFF8ED',
+        muted: '#7C6A5D',
+        outlineVariant: '#DECBB8',
+        secondaryContainer: '#EADCCB',
+        onSecondaryContainer: '#4A3527',
+        primaryContainer: '#E8D9CA',
+        plate: '#EADBC8',
+        patternA: '#4A2F23',
+        patternB: '#FFF8ED',
+      },
+      dark: {
+        primary: '#D9A47B',
+        onPrimary: '#1E1713',
+        ivory: '#F0E4D6',
+        muted: '#B7A595',
+        outlineVariant: '#4A3B31',
+        secondaryContainer: '#3B2C21',
+        onSecondaryContainer: '#E7C9A8',
+        primaryContainer: '#3A2D24',
+        plate: '#C8B49A',
+        patternA: '#D9A47B',
+        patternB: '#1E1713',
+      },
+    },
+  },
+  {
+    id: 'cheese',
+    name: 'Cheese Board',
+    description: 'Bright cheddar gold, aged rind and buttery cream.',
+    light: { accentColor: '#E0B22A', bgColor: '#FFFBE0', cardColor: '#FFFEF2', fontColor: '#4A3B12' },
+    dark: { darkAccentColor: '#F2C94C', darkBgColor: '#241D0C', darkCardColor: '#322812', darkFontColor: '#F8EDC4' },
+    tokens: {
+      light: {
+        primary: '#7A5614',
+        onPrimary: '#FFFEF2',
+        ivory: '#FFFEF2',
+        muted: '#8C7C4F',
+        outlineVariant: '#EBD98A',
+        secondaryContainer: '#FAEFB8',
+        onSecondaryContainer: '#66510F',
+        primaryContainer: '#FAF0B5',
+        plate: '#F8E9A6',
+        patternA: '#E0B22A',
+        patternB: '#FFFEF2',
+      },
+      dark: {
+        primary: '#F2D06B',
+        onPrimary: '#241D0C',
+        ivory: '#F8EDC4',
+        muted: '#C8B887',
+        outlineVariant: '#5A4A1E',
+        secondaryContainer: '#463A14',
+        onSecondaryContainer: '#F5DF8F',
+        primaryContainer: '#403413',
+        plate: '#D6C274',
+        patternA: '#F2C94C',
+        patternB: '#241D0C',
+      },
+    },
+  },
+];
+
+export const normalizeThemePreset = (value: unknown): ThemePresetId =>
+  THEME_PRESETS.some(p => p.id === value) ? (value as ThemePresetId) : 'coastal';
+
+export const getThemePreset = (id: unknown): ThemePreset =>
+  THEME_PRESETS.find(p => p.id === id) ?? THEME_PRESETS[0];
+
+/** Palette values written when a preset is picked in Settings. */
+export const presetPalette = (preset: ThemePreset) => ({
+  themePreset: preset.id,
+  ...preset.light,
+  ...preset.dark,
+});
+
 /** Build the CSS custom properties for the active theme. */
 export function getThemeVars(settings: Settings): Record<string, string> {
   const dark = resolveThemeMode(settings.themeMode) === 'dark';
+  const preset = getThemePreset(settings.themePreset);
+  const tokens = dark ? preset.tokens.dark : preset.tokens.light;
   const seeded = deriveDarkPalette(settings);
   const palette: PaletteColors = dark
     ? {
@@ -100,22 +248,22 @@ export function getThemeVars(settings: Settings): Record<string, string> {
     '--font': palette.fontColor,
     '--onBackground': palette.fontColor,
     '--onSurface': palette.fontColor,
-    '--primary': dark ? '#8FA9E8' : '#243F83',
-    '--ink-blue': dark ? '#8FA9E8' : '#243F83',
-    '--onPrimary': dark ? '#101827' : '#FFFDF7',
-    '--ivory': dark ? '#E8EDF7' : '#FFFDF7',
+    '--primary': tokens.primary,
+    '--ink-blue': tokens.primary,
+    '--onPrimary': tokens.onPrimary,
+    '--ivory': tokens.ivory,
     '--accent': palette.accentColor,
     '--citrus': palette.accentColor,
     '--secondary': palette.accentColor,
-    '--muted': dark ? '#AFB8CC' : '#6F7890',
-    '--onSurfaceVariant': dark ? '#AFB8CC' : '#6F7890',
-    '--outlineVariant': dark ? '#46516D' : '#D7CEB9',
-    '--secondaryContainer': dark ? '#33421F' : '#E8EEDB',
-    '--onSecondaryContainer': dark ? '#DCEBAF' : '#43551E',
-    '--primaryContainer': dark ? '#2A3757' : '#E5EAF5',
-    '--plate': dark ? '#C9BFA7' : '#F2E8CF',
-    '--pattern-a': dark ? '#101827' : '#243F83',
-    '--pattern-b': dark ? '#8FA9E8' : '#FFFDF7',
+    '--muted': tokens.muted,
+    '--onSurfaceVariant': tokens.muted,
+    '--outlineVariant': tokens.outlineVariant,
+    '--secondaryContainer': tokens.secondaryContainer,
+    '--onSecondaryContainer': tokens.onSecondaryContainer,
+    '--primaryContainer': tokens.primaryContainer,
+    '--plate': tokens.plate,
+    '--pattern-a': tokens.patternA,
+    '--pattern-b': tokens.patternB,
     '--raised': dark
       ? `color-mix(in srgb, ${palette.cardColor}, white 8%)`
       : `color-mix(in srgb, ${palette.cardColor}, black 8%)`,

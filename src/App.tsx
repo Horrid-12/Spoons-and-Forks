@@ -26,7 +26,7 @@ import { StatsSummary } from './components/StatsSummary';
 import { StatisticsView } from './components/StatisticsView';
 import { AndroidPreview } from './components/AndroidPreview';
 import { DEFAULT_SETTINGS } from './lib/defaults';
-import { getThemeVars, resolveThemeMode, type ThemeMode } from './lib/theme';
+import { getThemeVars, resolveThemeMode, type ThemePreview } from './lib/theme';
 
 function App() {
   const { settings, setSettings, loading: settingsLoading } = useSettings();
@@ -271,10 +271,10 @@ function App() {
       document.body.style.backgroundColor = '';
       document.body.style.color = '';
     };
-  }, [settings?.themeMode, settings?.bgColor, settings?.cardColor, settings?.fontColor, settings?.accentColor, settings?.useSystemTheme, systemPrefersDark]);
+  }, [settings?.themeMode, settings?.themePreset, settings?.bgColor, settings?.cardColor, settings?.fontColor, settings?.accentColor, settings?.useSystemTheme, systemPrefersDark]);
 
-  const setThemeMode = useCallback((mode: ThemeMode) => {
-    setSettings(prev => prev ? { ...prev, themeMode: mode } : prev);
+  const previewTheme = useCallback((patch: ThemePreview) => {
+    setSettings(prev => prev ? { ...prev, ...patch } : prev);
   }, [setSettings]);
 
   if (!authChecked || settingsLoading || logLoading || !settings || (isAndroid() && settings.useSystemTheme && !m3Ready)) {
@@ -391,7 +391,7 @@ function App() {
         onSync={handleRefresh}
         onAuthChange={handleAuthChange}
         onOpenAuth={() => { setIsSettingsOpen(false); setIsAuthOpen(true); }}
-        onThemeChange={setThemeMode}
+        onThemeChange={previewTheme}
       />
 
       <HistoryModal

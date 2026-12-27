@@ -31,7 +31,10 @@ export interface MacroTargets {
 
 export type AiProvider = 'groq' | 'gemini';
 
+export type ThemePresetId = 'coastal' | 'coffee' | 'cheese';
+
 export interface Settings {
+  themePreset: ThemePresetId;
   accentColor: string;
   bgColor: string;
   cardColor: string;

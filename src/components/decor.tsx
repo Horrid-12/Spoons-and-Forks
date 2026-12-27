@@ -23,6 +23,27 @@ export const CitrusIcon = ({ className = '', style }: DecorProps) => (
   </svg>
 );
 
+/** A hand-printed espresso cup for the Coffeehouse preset. */
+export const CoffeeIcon = ({ className = '', style }: DecorProps) => (
+  <svg viewBox="0 0 24 24" className={className} style={style} aria-hidden="true">
+    <path d="M4.8 9.2h12.4v5.4a5.2 5.2 0 0 1-5.2 5.2h-2a5.2 5.2 0 0 1-5.2-5.2V9.2Z" fill="#F2E8CF" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+    <path d="M17.2 10.8h1.1a2.7 2.7 0 0 1 0 5.4h-1.1" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M8.6 6.4c-1-1.1 .8-1.9 0-3.1M11.8 6.4c-1-1.1 .8-1.9 0-3.1" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" opacity=".55" />
+    <path d="M3.5 21h14.2" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" opacity=".55" />
+  </svg>
+);
+
+/** A hand-printed cheese wedge for the Cheese Board preset. */
+export const CheeseIcon = ({ className = '', style }: DecorProps) => (
+  <svg viewBox="0 0 24 24" className={className} style={style} aria-hidden="true">
+    <path d="M2.8 17.4 14.6 7.2 21.2 12.3v5.1H2.8Z" fill="#F2E8CF" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+    <path d="M14.6 7.2v5.1h6.6" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" opacity=".55" />
+    <circle cx="8.1" cy="15.1" r="1.25" fill="none" stroke="currentColor" strokeWidth="1.1" opacity=".6" />
+    <circle cx="12.6" cy="13.4" r=".9" fill="none" stroke="currentColor" strokeWidth="1.1" opacity=".6" />
+    <circle cx="17.2" cy="15.5" r="1.1" fill="none" stroke="currentColor" strokeWidth="1.1" opacity=".6" />
+  </svg>
+);
+
 /** A small four-point star ornament for kickers and flourishes. */
 export const Ornament = ({ className = '', style }: DecorProps) => (
   <svg viewBox="0 0 24 24" className={className} style={style} fill="currentColor" aria-hidden="true">

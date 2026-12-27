@@ -27,6 +27,7 @@ const DARK_PALETTE = deriveDarkPalette({
 });
 
 export const DEFAULT_SETTINGS: Settings = {
+  themePreset: 'coastal',
   accentColor: COASTAL_PALETTE.accent,
   bgColor: COASTAL_PALETTE.background,
   cardColor: COASTAL_PALETTE.card,

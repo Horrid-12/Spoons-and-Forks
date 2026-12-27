@@ -8,7 +8,7 @@ import {
 } from './ai';
 import { DEFAULT_SETTINGS } from './defaults';
 import { toSyncPayload } from './settingsSync';
-import { deriveDarkPalette, migrateThemeMode, normalizeThemeMode } from './theme';
+import { deriveDarkPalette, migrateThemeMode, normalizeThemeMode, normalizeThemePreset } from './theme';
 import { inferMealType, normalizeMealType } from './mealType';
 import type { BarcodeProduct } from './barcode';
 import type { CacheRecord, ResolutionCache } from './nutrition/types';
@@ -156,6 +156,7 @@ export async function loadSettings(): Promise<Settings> {
     const resolved = {
       ...SETTINGS_DEFAULTS,
       ...obj,
+      themePreset: normalizeThemePreset(obj.themePreset),
       themeMode: theme.mode,
       ...(legacyPaletteIsUntouched ? COASTAL_PALETTE : {}),
       // Earlier coastal builds used parchment; the paper is now white.
@@ -189,6 +190,7 @@ export async function loadSettings(): Promise<Settings> {
 
 async function saveSettingsRaw(db: Database, s: Settings): Promise<void> {
   const pairs: [string, unknown][] = [
+    ['themePreset', normalizeThemePreset(s.themePreset)],
     ['accentColor', s.accentColor],
     ['bgColor', s.bgColor],
     ['cardColor', s.cardColor],

@@ -10,8 +10,8 @@ export function stripUsdaKey<T extends Record<string, unknown>>(value: T): Omit<
 
 /** Settings payload sent to Supabase: local secrets and device palette stay local. */
 export function toSyncPayload(s: Settings): Record<string, unknown> {
-  const { accentColor, bgColor, cardColor, fontColor, ...syncable } = s;
-  void accentColor; void bgColor; void cardColor; void fontColor;
+  const { themePreset, accentColor, bgColor, cardColor, fontColor, ...syncable } = s;
+  void themePreset; void accentColor; void bgColor; void cardColor; void fontColor;
   return { ...stripUsdaKey(syncable as Record<string, unknown>), ...normalizeAiSettings(s) };
 }
 
@@ -26,6 +26,7 @@ export function mergeRemoteSettings(remote: Partial<Settings> | null | undefined
   const merged: Settings = {
     ...cleanCur,
     ...cleanRemote,
+    themePreset: cur.themePreset,
     accentColor: cur.accentColor,
     bgColor: cur.bgColor,
     cardColor: cur.cardColor,

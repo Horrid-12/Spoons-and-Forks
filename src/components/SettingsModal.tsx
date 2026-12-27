@@ -1,21 +1,21 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { X, Eye, EyeOff, RefreshCw, User, LogOut, Download, Moon, Sun, Monitor } from 'lucide-react';
 import { AnimatedModal } from './AnimatedModal';
 import { check } from '@tauri-apps/plugin-updater';
 import { Settings, type AiProvider } from '../types';
 import { AI_PROVIDERS, GEMINI_MODELS, GROQ_MODELS, normalizeAiSettings } from '../lib/ai';
 import { isAndroid } from '../lib/platform';
-import { deriveDarkPalette, type ThemeMode } from '../lib/theme';
+import { deriveDarkPalette, getThemePreset, normalizeThemePreset, presetPalette, THEME_PRESETS, type ThemeMode, type ThemePreview } from '../lib/theme';
 import { DEFAULT_SETTINGS } from '../lib/defaults';
 import { supabase } from '../lib/supabaseClient';
 import type { User as UserType } from '@supabase/supabase-js';
-import { Ornament, CitrusIcon } from './decor';
+import { Ornament, CitrusIcon, CoffeeIcon, CheeseIcon } from './decor';
 
 interface SettingsModalProps {
   isOpen: boolean; onClose: () => void; settings: Settings;
   onSave: (newSettings: Settings | ((prev: Settings) => Settings)) => void | Promise<void>;
   syncStatus: string; syncError: string; user: UserType | null; onSync: () => Promise<void>; onAuthChange: () => void; onOpenAuth: () => void;
-  onThemeChange: (mode: ThemeMode) => void;
+  onThemeChange: (patch: ThemePreview) => void;
 }
 
 const ColorRow = ({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) => (
@@ -38,7 +38,27 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
   const [signingOut, setSigningOut] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [updateError, setUpdateError] = useState('');
-  useEffect(() => { if (isOpen) setLocalSettings({ ...settings, ...normalizeAiSettings(settings) }); }, [isOpen, settings]);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (isOpen && !wasOpen.current) setLocalSettings({ ...settings, ...normalizeAiSettings(settings) });
+    wasOpen.current = isOpen;
+  }, [isOpen, settings]);
+  const handleModeChange = (mode: ThemeMode) => {
+    const next = { ...localSettings, themeMode: mode };
+    setLocalSettings(next);
+    onThemeChange({
+      themeMode: next.themeMode,
+      themePreset: next.themePreset,
+      accentColor: next.accentColor,
+      bgColor: next.bgColor,
+      cardColor: next.cardColor,
+      fontColor: next.fontColor,
+      darkAccentColor: next.darkAccentColor,
+      darkBgColor: next.darkBgColor,
+      darkCardColor: next.darkCardColor,
+      darkFontColor: next.darkFontColor,
+    });
+  };
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape' && !saving) onClose(); };
     if (isOpen) window.addEventListener('keydown', handleKeyDown);
@@ -67,24 +87,21 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
   };
   const handleResetToDefaults = () => setLocalSettings({
     ...localSettings,
-    accentColor: DEFAULT_SETTINGS.accentColor,
-    bgColor: DEFAULT_SETTINGS.bgColor,
-    cardColor: DEFAULT_SETTINGS.cardColor,
-    fontColor: DEFAULT_SETTINGS.fontColor,
+    ...presetPalette(getThemePreset('coastal')),
     ...deriveDarkPalette(DEFAULT_SETTINGS),
   });
 
   const paletteKeys = settings.themeMode === 'dark'
     ? [
-        ['Accent / citrus green', 'darkAccentColor'],
+        ['Accent', 'darkAccentColor'],
         ['Paper background', 'darkBgColor'],
-        ['Card / ivory', 'darkCardColor'],
+        ['Card background', 'darkCardColor'],
         ['Ink / text', 'darkFontColor'],
       ] as const
     : [
-        ['Accent / citrus green', 'accentColor'],
+        ['Accent', 'accentColor'],
         ['Paper background', 'bgColor'],
-        ['Card / ivory', 'cardColor'],
+        ['Card background', 'cardColor'],
         ['Ink / text', 'fontColor'],
       ] as const;
 
@@ -181,13 +198,44 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
             )}
           </div>
             <div className="grid grid-cols-1 gap-4 p-4 rounded-2xl" style={{ background: 'var(--raised)', border: '1px solid var(--outlineVariant)' }}>
+              {!(isAndroid() && settings.useSystemTheme) && (
+                <div>
+                  <span className="text-[10px] uppercase tracking-[.14em] font-bold" style={{ color: 'var(--onSurfaceVariant)' }}>Theme preset</span>
+                  <div className="grid grid-cols-3 gap-2 mt-2">
+                    {THEME_PRESETS.map(preset => {
+                      const active = normalizeThemePreset(localSettings.themePreset) === preset.id;
+                      const Icon = preset.id === 'coffee' ? CoffeeIcon : preset.id === 'cheese' ? CheeseIcon : CitrusIcon;
+                      return (
+                        <button key={preset.id} type="button" onClick={() => setLocalSettings({ ...localSettings, ...presetPalette(preset) })} aria-pressed={active} title={preset.description}
+                          className="rounded-xl p-2.5 text-left"
+                          style={{
+                            background: preset.light.cardColor,
+                            color: preset.light.fontColor,
+                            border: `1px solid ${active ? preset.light.accentColor : preset.tokens.light.outlineVariant}`,
+                            boxShadow: active ? `0 0 0 1px ${preset.light.accentColor}` : undefined,
+                          }}>
+                          <span className="flex items-center justify-between gap-1">
+                            <Icon className="w-5 h-5" style={{ color: preset.light.accentColor }} />
+                            <span className="flex items-center gap-1" aria-hidden="true">
+                              <span className="w-2.5 h-2.5 rounded-full" style={{ background: preset.light.accentColor }} />
+                              <span className="w-2.5 h-2.5 rounded-full" style={{ background: preset.light.bgColor, border: `1px solid ${preset.tokens.light.outlineVariant}` }} />
+                            </span>
+                          </span>
+                          <span className="block text-[11px] font-bold mt-2 leading-tight">{preset.name}</span>
+                          <span className="block text-[9px] mt-0.5 leading-snug opacity-75">{preset.description}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div>
                 <span className="text-[10px] uppercase tracking-[.14em] font-bold" style={{ color: 'var(--onSurfaceVariant)' }}>Mode</span>
                 <div className="grid grid-cols-3 gap-2 mt-2">
                   {([['system', Monitor, 'System'], ['light', Sun, 'Light'], ['dark', Moon, 'Dark']] as const).map(([mode, Icon, label]) => {
-                    const active = settings.themeMode === mode;
+                    const active = localSettings.themeMode === mode;
                     return (
-                      <button key={mode} onClick={() => onThemeChange(mode)} aria-pressed={active}
+                      <button key={mode} onClick={() => handleModeChange(mode)} aria-pressed={active}
                         className="flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold"
                         style={{ background: active ? 'var(--primary)' : 'var(--card)', color: active ? 'var(--onPrimary)' : 'var(--onSurface)', border: `1px solid ${active ? 'var(--primary)' : 'var(--outlineVariant)'}` }}>
                         <Icon className="w-3.5 h-3.5" />{label}
