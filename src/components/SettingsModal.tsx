@@ -10,6 +10,8 @@ import { DEFAULT_SETTINGS } from '../lib/defaults';
 import { supabase } from '../lib/supabaseClient';
 import type { User as UserType } from '@supabase/supabase-js';
 import { Ornament, CitrusIcon, CoffeeIcon, CheeseIcon } from './decor';
+import { DietaryPreferences } from './DietaryPreferences';
+import { DEFAULT_FOOD_PROFILE } from '../lib/preferences';
 
 interface SettingsModalProps {
   isOpen: boolean; onClose: () => void; settings: Settings;
@@ -253,6 +255,15 @@ export const SettingsModal = ({ isOpen, onClose, settings, onSave, syncStatus, s
               )}
             </div>
           </section>
+        <section className="space-y-3">
+          <label className={sectionLabel} style={{ color: 'var(--onSurfaceVariant)' }}>Dietary preferences</label>
+          <div className="rounded-2xl p-4" style={{ background: 'var(--raised)', border: '1px solid var(--outlineVariant)' }}>
+            <DietaryPreferences
+              profile={localSettings.foodProfile ?? DEFAULT_FOOD_PROFILE}
+              onChange={foodProfile => setLocalSettings({ ...localSettings, foodProfile })}
+            />
+          </div>
+        </section>
         <section>
           <label className={sectionLabel} style={{ color: 'var(--onSurfaceVariant)' }}>Daily cycle starts at (0–23)</label>
           <input type="number" min={0} max={23} value={localSettings.dayStartHour} onChange={e => setLocalSettings({ ...localSettings, dayStartHour: Math.max(0, Math.min(23, Number(e.target.value))) })} className="w-full px-3 py-2.5 text-sm rounded-xl focus:outline-none" style={inputStyle} />

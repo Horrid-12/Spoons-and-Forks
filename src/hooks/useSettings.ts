@@ -18,5 +18,10 @@ export const useSettings = () => {
     await saveSettings(next);
   }, [settings]);
 
-  return { settings, setSettings, loading: settings === null };
+  /** Replace in-memory settings from local storage without saving or syncing. */
+  const replaceSettings = useCallback((next: Settings) => {
+    setSettingsState(next);
+  }, []);
+
+  return { settings, setSettings, replaceSettings, loading: settings === null };
 };

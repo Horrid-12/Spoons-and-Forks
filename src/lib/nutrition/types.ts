@@ -1,4 +1,5 @@
 import type { NutritionBasis, NutritionValues } from '../barcode';
+import type { PersonalFoodProfile } from '../preferences';
 
 export type Confidence = 'verified' | 'strong' | 'estimated' | 'ambiguous';
 
@@ -161,6 +162,10 @@ export interface NutritionResolution {
   providerStatus?: ProviderStatus[];
   /** True when no source produced values; UI should ask for correction. */
   unresolved: boolean;
+  /** Set when a saved personal food definition supplied the composition. */
+  personalized?: { definitionId: string; definitionName: string };
+  /** Hard dietary restriction conflicts that require explicit confirmation. */
+  restrictionConflicts?: string[];
 }
 
 export interface ProviderStatus {
@@ -185,6 +190,10 @@ export interface ResolveContext {
   providers?: NutritionProvider[];
   /** Disable AI estimation/fallback (used for deterministic tests). */
   disableAi?: boolean;
+  /** Personal dietary profile applied before provider lookup. */
+  preferences?: PersonalFoodProfile;
+  /** Internal guard so saved definitions do not recursively re-apply themselves. */
+  skipPersonal?: boolean;
 }
 
 export interface NutritionProvider {

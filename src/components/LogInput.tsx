@@ -9,8 +9,13 @@ import type { NutritionResolution, ResolveContext } from '../lib/nutrition/types
 import { resolutionCache } from '../lib/db';
 import { NutritionConfirm } from './NutritionConfirm';
 import { CitrusIcon } from './decor';
+import type { PersonalFoodProfile } from '../lib/preferences';
 
-interface LogInputProps { onLog: (entry: FoodEntry) => void | Promise<void>; ai: StoredAiSettings }
+interface LogInputProps {
+  onLog: (entry: FoodEntry) => void | Promise<void>;
+  ai: StoredAiSettings & { foodProfile?: PersonalFoodProfile };
+  onProfileChange?: (profile: PersonalFoodProfile) => void;
+}
 
 // Lazy: keeps the ZXing decoder out of the initial bundle.
 const BarcodeScanner = lazy(() =>
@@ -23,7 +28,7 @@ interface PendingResolution {
   timestamp: number;
 }
 
-export const LogInput = ({ onLog, ai }: LogInputProps) => {
+export const LogInput = ({ onLog, ai, onProfileChange }: LogInputProps) => {
   const [text, setText] = useState('');
   const [mealType, setMealType] = useState<MealType>(() => inferMealType(Date.now()));
   const [isLoading, setIsLoading] = useState(false);
@@ -37,6 +42,7 @@ export const LogInput = ({ onLog, ai }: LogInputProps) => {
     groqApiKey: ai.groqApiKey,
     groqModel: ai.groqModel,
     aiProvider: ai.aiProvider,
+    preferences: ai.foodProfile,
     cache: resolutionCache,
   }), [ai]);
   const hasAi = !!(ai.groqApiKey.trim() || ai.geminiApiKey.trim());
@@ -135,6 +141,8 @@ export const LogInput = ({ onLog, ai }: LogInputProps) => {
           resolution={current.resolution}
           mealType={mealType}
           hasAi={hasAi}
+          preferences={ai.foodProfile}
+          onUpdatePreferences={onProfileChange}
           onConfirm={async entry => {
             await onLog(entry);
             setPending(prev => prev.slice(1));

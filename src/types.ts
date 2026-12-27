@@ -1,3 +1,5 @@
+import type { PersonalFoodProfile } from './lib/preferences';
+
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 
 export interface FoodEntry {
@@ -34,6 +36,9 @@ export type AiProvider = 'groq' | 'gemini';
 export type ThemePresetId = 'coastal' | 'coffee' | 'cheese';
 
 export interface Settings {
+  foodProfile: PersonalFoodProfile;
+  /** Local-only marker for the account that owns the local profile copy. */
+  profileOwnerId: string;
   themePreset: ThemePresetId;
   accentColor: string;
   bgColor: string;

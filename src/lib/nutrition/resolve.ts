@@ -8,6 +8,7 @@ import { createOpenFoodFactsProvider } from './providers/openfoodfacts';
 import { createUsdaProvider } from './providers/usda';
 import { createWebResearchProvider } from './providers/webResearch';
 import { validateNutrition } from './validate';
+import { findPreferenceConflicts, hasActivePreferences, matchPersonalPreference } from '../preferences';
 import type {
   Confidence, Evidence, FoodIdentification, NutritionProvider, NutritionResolution, ProviderStatus,
   RankedCandidate, ResolutionMethod, ResolvedNutrition, ResolveContext, SourceCandidate, SourceType,
@@ -201,18 +202,65 @@ export async function resolveFood(input: string, ctx: ResolveContext = {}, depth
   const startMs = clock();
   const id = identifyFood(input, ctx.country);
   const key = cacheKey(id);
+  const profile = ctx.preferences && !ctx.skipPersonal ? ctx.preferences : undefined;
+  const personal = profile ? matchPersonalPreference(profile, id) : null;
+  const personalConflictLabels = new Set(personal?.conflicts ?? []);
+  const attachRestrictions = (resolution: NutritionResolution): NutritionResolution => {
+    const labels = new Set([
+      ...findPreferenceConflicts(profile, [id.original]),
+      ...(personal?.conflicts ?? []),
+      ...findPreferenceConflicts(profile, [
+        ...(resolution.selected ? [resolution.selected.foodName] : []),
+        ...resolution.evidence.map(e => e.matchedFood),
+      ]),
+    ]);
+    if (labels.size === 0) return resolution;
+    const notes = [...labels].map(label => personal && personalConflictLabels.has(label)
+      ? `Your saved "${personal.definition.name}" definition may conflict with a restriction (${label}).`
+      : `Conflicts with your saved restriction (${label}).`);
+    return {
+      ...resolution,
+      warnings: [...new Set([...notes, ...resolution.warnings])],
+      requiresConfirmation: true,
+      restrictionConflicts: [...new Set([...(resolution.restrictionConflicts ?? []), ...notes])],
+    };
+  };
 
-  if (ctx.cache && depth === 0) {
+  // A personalized resolved result must not be replayed for another profile.
+  if (ctx.cache && depth === 0 && !hasActivePreferences(profile)) {
     const hit = await ctx.cache.get(key).catch(() => null);
     if (hit && hit.expiresAt > startMs) {
-      return { ...hit.resolution, cached: true, lookupMs: clock() - startMs };
+      return attachRestrictions({ ...hit.resolution, cached: true, lookupMs: clock() - startMs });
     }
+  }
+
+  if (personal && personal.conflicts.length === 0 && depth < 2) {
+    const components = await Promise.all(personal.queries.map(part =>
+      resolveFood(part.query, { ...ctx, preferences: undefined, skipPersonal: true }, depth + 1)));
+    const combined = combineMixed(id, components, clock(), false, clock() - startMs);
+    // Missing saved quantities use a fallback serving, so never present the
+    // combined result as verified/strong published nutrition.
+    const resolution: NutritionResolution = personal.requiresConfirmation
+      ? {
+          ...combined,
+          confidence: 'estimated',
+          selected: combined.selected
+            ? { ...combined.selected, evidence: { ...combined.selected.evidence, confidence: 'estimated' } }
+            : undefined,
+        }
+      : combined;
+    return attachRestrictions({
+      ...resolution,
+      warnings: [...new Set([...personal.warnings, ...resolution.warnings])],
+      requiresConfirmation: resolution.requiresConfirmation || personal.requiresConfirmation,
+      personalized: { definitionId: personal.definition.id, definitionName: personal.definition.name },
+    });
   }
 
   if (id.components && id.components.length > 1 && depth < 2) {
     const components = await Promise.all(id.components.map(part => resolveFood(part, { ...ctx }, depth + 1)));
-    const resolution = combineMixed(id, components, clock(), false, clock() - startMs);
-    if (depth === 0) await storeCache(ctx, key, resolution, clock());
+    const resolution = attachRestrictions(combineMixed(id, components, clock(), false, clock() - startMs));
+    if (depth === 0 && !hasActivePreferences(profile)) await storeCache(ctx, key, resolution, clock());
     return resolution;
   }
 
@@ -266,7 +314,7 @@ export async function resolveFood(input: string, ctx: ResolveContext = {}, depth
       providerStatus: allStatus,
       unresolved: true,
     };
-    return resolution;
+    return attachRestrictions(resolution);
   }
 
   // If the highest-ranked source cannot be converted to the requested portion
@@ -349,8 +397,9 @@ export async function resolveFood(input: string, ctx: ResolveContext = {}, depth
     unresolved: !selected && alternatives.length === 0,
   };
 
-  if (depth === 0) await storeCache(ctx, key, resolution, now);
-  return resolution;
+  const finalResolution = attachRestrictions(resolution);
+  if (depth === 0 && !hasActivePreferences(profile)) await storeCache(ctx, key, finalResolution, now);
+  return finalResolution;
 }
 
 /** Convert a resolution to a resolvable candidate list for the confirmation UI. */

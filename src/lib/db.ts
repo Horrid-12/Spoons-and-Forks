@@ -9,6 +9,7 @@ import {
 import { DEFAULT_SETTINGS } from './defaults';
 import { toSyncPayload } from './settingsSync';
 import { deriveDarkPalette, migrateThemeMode, normalizeThemeMode, normalizeThemePreset } from './theme';
+import { normalizeFoodProfile, selectOwnedFoodProfile } from './preferences';
 import { inferMealType, normalizeMealType } from './mealType';
 import type { BarcodeProduct } from './barcode';
 import type { CacheRecord, ResolutionCache } from './nutrition/types';
@@ -114,6 +115,25 @@ async function migrate(db: Database): Promise<void> {
       expires_at   INTEGER NOT NULL
     )
   `);
+
+  // Personal dietary profiles, isolated per local owner/account id.
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS food_profiles (
+      owner_id     TEXT PRIMARY KEY,
+      profile_json TEXT NOT NULL,
+      updated_at   INTEGER NOT NULL
+    )
+  `);
+}
+
+async function activeOwnerId(): Promise<string> {
+  try {
+    // getSession reads the cached session and works offline; getUser needs network.
+    const { data } = await supabase.auth.getSession();
+    return data.session?.user?.id || 'local';
+  } catch {
+    return 'local';
+  }
 }
 
 const SETTINGS_DEFAULTS: Settings = DEFAULT_SETTINGS;
@@ -132,15 +152,17 @@ const COASTAL_PALETTE = {
   fontColor: '#25345B',
 };
 
-export async function loadSettings(): Promise<Settings> {
+export async function loadSettings(ownerOverride?: string): Promise<Settings> {
   return withDbLock(async () => {
     const db = await getDb();
+    const ownerId = ownerOverride ?? await activeOwnerId();
     const rows = await db.select<{ key: string; value: string }[]>(
       `SELECT key, value FROM settings`
     );
     if (rows.length === 0) {
-      await saveSettingsRaw(db, SETTINGS_DEFAULTS);
-      return SETTINGS_DEFAULTS;
+      const initial = { ...SETTINGS_DEFAULTS, profileOwnerId: ownerId };
+      await saveSettingsRaw(db, initial);
+      return initial;
     }
     const obj: Record<string, unknown> = {};
     for (const { key, value } of rows) {
@@ -153,9 +175,19 @@ export async function loadSettings(): Promise<Settings> {
     // to System once; the marker keeps a later explicit Light choice intact.
     const themeMigrated = obj.themeModeSystemMigrated === true;
     const theme = migrateThemeMode(obj.themeMode, themeMigrated);
+    const profileRows = await db.select<{ profile_json: string }[]>(
+      `SELECT profile_json FROM food_profiles WHERE owner_id = $1`, [ownerId]
+    );
+    let storedProfile: unknown;
+    if (profileRows[0]) {
+      try { storedProfile = JSON.parse(profileRows[0].profile_json); } catch {}
+    }
+    const owned = selectOwnedFoodProfile(ownerId, storedProfile, obj.profileOwnerId, obj.foodProfile);
     const resolved = {
       ...SETTINGS_DEFAULTS,
       ...obj,
+      foodProfile: owned.foodProfile,
+      profileOwnerId: owned.profileOwnerId,
       themePreset: normalizeThemePreset(obj.themePreset),
       themeMode: theme.mode,
       ...(legacyPaletteIsUntouched ? COASTAL_PALETTE : {}),
@@ -208,6 +240,8 @@ async function saveSettingsRaw(db: Database, s: Settings): Promise<void> {
     ['darkBgColor', s.darkBgColor],
     ['darkCardColor', s.darkCardColor],
     ['darkFontColor', s.darkFontColor],
+    ['foodProfile', s.foodProfile],
+    ['profileOwnerId', s.profileOwnerId || ''],
   ];
   for (const [k, v] of pairs) {
     await db.execute(
@@ -216,6 +250,12 @@ async function saveSettingsRaw(db: Database, s: Settings): Promise<void> {
       [k, JSON.stringify(v)]
     );
   }
+  const ownerId = s.profileOwnerId || await activeOwnerId();
+  await db.execute(
+    `INSERT INTO food_profiles(owner_id, profile_json, updated_at) VALUES($1,$2,$3)
+     ON CONFLICT(owner_id) DO UPDATE SET profile_json=excluded.profile_json, updated_at=excluded.updated_at`,
+    [ownerId, JSON.stringify(normalizeFoodProfile(s.foodProfile)), Date.now()]
+  );
 }
 
 export async function getMigrationFlag(key: string): Promise<boolean> {
@@ -626,6 +666,8 @@ export async function pullSettingsFromSupabase(): Promise<Settings | null> {
     const seed = deriveDarkPalette({ ...DEFAULT_SETTINGS, ...remoteSettings });
     return {
       ...remoteSettings,
+      profileOwnerId: user.id,
+      foodProfile: normalizeFoodProfile(remoteSettings.foodProfile),
       themeMode: normalizeThemeMode(remoteSettings.themeMode),
       darkAccentColor: remoteSettings.darkAccentColor || seed.darkAccentColor,
       darkBgColor: remoteSettings.darkBgColor || seed.darkBgColor,

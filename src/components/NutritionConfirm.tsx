@@ -6,6 +6,7 @@ import { createResolvedEntry } from '../lib/nutrition/entry';
 import type { Confidence, NutritionResolution } from '../lib/nutrition/types';
 import { formatNutrient } from '../lib/nutritionCalc';
 import { MEAL_TYPES } from '../lib/mealType';
+import { normalizeFoodKey, recordCorrection, saveUsualPreparation, shouldOfferUsualSuggestion, type PersonalFoodProfile } from '../lib/preferences';
 import { AnimatedModal } from './AnimatedModal';
 
 interface NutritionConfirmProps {
@@ -17,6 +18,8 @@ interface NutritionConfirmProps {
   onResolveText: (text: string) => Promise<NutritionResolution>;
   onEstimateWithAi: (text?: string) => Promise<NutritionResolution>;
   onOpenBarcodeScanner?: () => void;
+  preferences?: PersonalFoodProfile;
+  onUpdatePreferences?: (profile: PersonalFoodProfile) => void;
 }
 
 const CONFIDENCE_LABEL: Record<Confidence, string> = {
@@ -35,7 +38,7 @@ const CONFIDENCE_COLOR: Record<Confidence, string> = {
 
 const inputStyle = { background: 'var(--card)', border: '1px solid var(--outlineVariant)', color: 'var(--onSurface)' };
 
-export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCancel, onResolveText, onEstimateWithAi, onOpenBarcodeScanner }: NutritionConfirmProps) => {
+export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCancel, onResolveText, onEstimateWithAi, onOpenBarcodeScanner, preferences, onUpdatePreferences }: NutritionConfirmProps) => {
   const [current, setCurrent] = useState(resolution);
   const [chosenId, setChosenId] = useState<string>(() => resolution.selected?.candidateId ?? resolution.alternatives[0]?.candidateId ?? '');
   const [quantity, setQuantity] = useState(() => String(resolution.selected?.quantity ?? resolution.identification.quantity ?? 1));
@@ -44,6 +47,7 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
   const [error, setError] = useState('');
   const [manual, setManual] = useState({ calories: '', protein: '', carbs: '', fat: '' });
   const [meal, setMeal] = useState<MealType>(mealType);
+  const [suggestion, setSuggestion] = useState<'usual' | null>(null);
 
   const choices = useMemo(() => resolutionChoices(current), [current]);
   const chosen = choices.find(c => c.candidateId === chosenId) ?? choices[0];
@@ -56,6 +60,7 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
     const nextChoices = resolutionChoices(next);
     setChosenId(next.selected?.candidateId ?? nextChoices[0]?.candidateId ?? '');
     setQuantity(String(next.selected?.quantity ?? next.identification.quantity ?? 1));
+    setSuggestion(null);
     setError('');
   };
 
@@ -77,7 +82,7 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
     finally { setBusy(null); }
   };
 
-  const handleConfirm = () => {
+  const confirmNow = () => {
     if (scaled) {
       onConfirm(createResolvedEntry(current, scaled, description.trim() || scaled.foodName, meal));
       return;
@@ -96,6 +101,30 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
       sourceName: 'Entered by you',
       resolutionMethod: 'manual-entry',
     });
+  };
+
+  const handleConfirm = () => {
+    const changed = normalizeFoodKey(description) !== normalizeFoodKey(id.original);
+    if (preferences && changed) {
+      if (shouldOfferUsualSuggestion(preferences, id.original, description)) {
+        setSuggestion('usual');
+        return;
+      }
+      onUpdatePreferences?.(recordCorrection(preferences, id.original, description));
+    }
+    confirmNow();
+  };
+
+  const resolveSuggestion = (action: 'save' | 'later' | 'disable') => {
+    if (preferences && onUpdatePreferences) {
+      if (action === 'save') onUpdatePreferences(saveUsualPreparation(preferences, id.original, description));
+      else {
+        const next = recordCorrection(preferences, id.original, description);
+        onUpdatePreferences(action === 'disable' ? { ...next, suggestionsEnabled: false } : next);
+      }
+    }
+    setSuggestion(null);
+    confirmNow();
   };
 
   const e = scaled?.evidence ?? chosen?.evidence;
@@ -221,6 +250,18 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
                       className="w-full mt-1 px-2 py-1.5 rounded-lg text-sm tabular-nums outline-none" style={inputStyle} />
                   </label>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {suggestion === 'usual' && (
+            <div className="rounded-lg p-3 space-y-2 text-xs" style={{ background: 'var(--secondaryContainer)', color: 'var(--onSecondaryContainer)' }}>
+              <p className="font-bold">Would you like to save this as your usual preparation?</p>
+              <p>You often adjust “{id.original}” to “{description.trim()}”. Saving makes it the default for next time.</p>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" onClick={() => resolveSuggestion('save')} className="px-2.5 py-1.5 rounded-md font-bold text-[11px]" style={{ background: 'var(--primary)', color: 'var(--onPrimary)' }}>Save as my usual</button>
+                <button type="button" onClick={() => resolveSuggestion('later')} className="px-2.5 py-1.5 rounded-md text-[11px]" style={{ border: '1px solid var(--outlineVariant)' }}>Just this time</button>
+                <button type="button" onClick={() => resolveSuggestion('disable')} className="px-2.5 py-1.5 rounded-md text-[11px]" style={{ border: '1px solid var(--outlineVariant)' }}>Don’t suggest again</button>
               </div>
             </div>
           )}

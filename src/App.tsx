@@ -10,7 +10,7 @@ import { useSettings } from './hooks/useSettings';
 import { useFoodLog } from './hooks/useFoodLog';
 import {
   importFromLocalStorage, pullFromSupabase, pushLocalToSupabase,
-  testSupabaseConnection, pullSettingsFromSupabase,
+  testSupabaseConnection, pullSettingsFromSupabase, loadSettings,
   getMigrationFlag, setMigrationFlag, deleteEntryById, insertEntry,
 } from './lib/db';
 import { normalizeAiSettings } from './lib/ai';
@@ -29,7 +29,7 @@ import { DEFAULT_SETTINGS } from './lib/defaults';
 import { getThemeVars, resolveThemeMode, type ThemePreview } from './lib/theme';
 
 function App() {
-  const { settings, setSettings, loading: settingsLoading } = useSettings();
+  const { settings, setSettings, replaceSettings, loading: settingsLoading } = useSettings();
   const { entries, todaysEntries, addEntry, deleteEntry, updateEntry, reload, loading: logLoading } =
     useFoodLog(settings?.dayStartHour ?? DEFAULT_SETTINGS.dayStartHour);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -58,6 +58,23 @@ function App() {
     if (!remote || !cur) return;
     setSettings(mergeRemoteSettings(remote, cur));
   }, [setSettings]);
+
+  /** Load the local settings belonging to the signed-in owner before merging remote data. */
+  const alignProfileOwner = useCallback(async (userId: string | null) => {
+    const nextOwner = userId || 'local';
+    if (settingsRef.current?.profileOwnerId === nextOwner) return;
+    try {
+      const local = await loadSettings(nextOwner);
+      settingsRef.current = local;
+      replaceSettings(local);
+    } catch {
+      const cur = settingsRef.current;
+      if (!cur) return;
+      const next = { ...cur, foodProfile: DEFAULT_SETTINGS.foodProfile, profileOwnerId: nextOwner };
+      settingsRef.current = next;
+      replaceSettings(next);
+    }
+  }, [replaceSettings]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -138,6 +155,7 @@ function App() {
       setAuthChecked(true);
       if (event === 'SIGNED_IN' && session?.user) {
         setUser(session.user);
+        await alignProfileOwner(session.user.id);
         await syncLockRef.current;
         const syncOp = (async () => {
           const status = await testSupabaseConnection();
@@ -157,6 +175,7 @@ function App() {
         setSyncReady(true);
       } else if (event === 'SIGNED_OUT' || event === 'INITIAL_SESSION') {
         setUser(session?.user ?? null);
+        await alignProfileOwner(session?.user?.id ?? null);
         if (!session?.user) setSyncStatus('');
       }
     });
@@ -164,6 +183,7 @@ function App() {
     supabase.auth.getUser().then(async ({ data }) => {
       if (data.user) {
         setUser(data.user);
+        await alignProfileOwner(data.user.id);
         const syncOp = (async () => {
           const status = await testSupabaseConnection();
           setSyncStatus(status);
@@ -190,6 +210,7 @@ function App() {
     const { data } = await supabase.auth.getUser();
     setAuthChecked(true);
     setUser(data.user ?? null);
+    await alignProfileOwner(data.user?.id ?? null);
     setSynced(0);
     setSyncError('');
 
@@ -277,6 +298,10 @@ function App() {
     setSettings(prev => prev ? { ...prev, ...patch } : prev);
   }, [setSettings]);
 
+  const updateFoodProfile = useCallback((foodProfile: typeof DEFAULT_SETTINGS.foodProfile) => {
+    setSettings(prev => prev ? { ...prev, foodProfile } : prev);
+  }, [setSettings]);
+
   if (!authChecked || settingsLoading || logLoading || !settings || (isAndroid() && settings.useSystemTheme && !m3Ready)) {
     return (
       <div className="min-h-screen flex items-center justify-center font-mono text-[10px] uppercase tracking-widest" style={{ backgroundColor: 'var(--bg, #FFFFFF)', color: 'var(--onBackground, #25345B)' }}>
@@ -316,7 +341,7 @@ function App() {
 
         {view === 'dashboard' && (
           <section className="md:hidden mt-5 shrink-0">
-            <LogInput onLog={addEntry} ai={settings} />
+            <LogInput onLog={addEntry} ai={settings} onProfileChange={updateFoodProfile} />
           </section>
         )}
 
@@ -325,7 +350,7 @@ function App() {
           {/* Journal column: logging + today's table */}
           <div className="min-w-0 space-y-5 md:space-y-6 order-2 lg:order-none lg:h-full lg:flex lg:flex-col">
             <section className="hidden md:block shrink-0">
-              <LogInput onLog={addEntry} ai={settings} />
+              <LogInput onLog={addEntry} ai={settings} onProfileChange={updateFoodProfile} />
             </section>
 
             <section className="lg:flex lg:flex-col lg:flex-1 lg:min-h-0">

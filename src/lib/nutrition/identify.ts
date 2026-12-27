@@ -45,7 +45,7 @@ const MODIFIER_WORDS = new Set([
   'baked', 'steamed', 'boiled', 'roasted', 'raw', 'homemade', 'home', 'made', 'extra', 'large',
   'medium', 'small', 'single', 'double', 'mini', 'jumbo', 'classic', 'original', 'crispy', 'creamy',
   'masala', 'tandoori', 'peri', 'peri-peri', 'barbeque', 'bbq', 'smoked', 'whole', 'wheat',
-  'multigrain', 'brown', 'white', 'red', 'green', 'sweet', 'salted', 'unsalted', 'low', 'fat',
+  'multigrain', 'brown', 'white', 'red', 'green', 'black', 'sweet', 'salted', 'unsalted', 'low', 'fat',
   'sugar', 'free', 'diet', 'zero', 'lite', 'light', 'regular', 'special', 'deluxe', 'premium',
   ...FLAVOR_WORDS,
 ]);

@@ -1,6 +1,7 @@
 import type { Settings, MacroTargets } from '../types';
 import { DEFAULT_GEMINI_MODEL, DEFAULT_GROQ_MODEL } from './ai';
 import { deriveDarkPalette } from './theme';
+import { DEFAULT_FOOD_PROFILE } from './preferences';
 
 export const DEFAULT_TARGETS: MacroTargets = {
   calories: 2500,
@@ -27,6 +28,8 @@ const DARK_PALETTE = deriveDarkPalette({
 });
 
 export const DEFAULT_SETTINGS: Settings = {
+  foodProfile: DEFAULT_FOOD_PROFILE,
+  profileOwnerId: '',
   themePreset: 'coastal',
   accentColor: COASTAL_PALETTE.accent,
   bgColor: COASTAL_PALETTE.background,

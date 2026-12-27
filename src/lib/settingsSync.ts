@@ -1,5 +1,6 @@
 import { normalizeAiSettings } from './ai';
 import { DEFAULT_SETTINGS } from './defaults';
+import { DEFAULT_FOOD_PROFILE, normalizeFoodProfile } from './preferences';
 import type { Settings } from '../types';
 
 /** Strip the legacy personal USDA key from any object bound for Supabase. */
@@ -10,8 +11,8 @@ export function stripUsdaKey<T extends Record<string, unknown>>(value: T): Omit<
 
 /** Settings payload sent to Supabase: local secrets and device palette stay local. */
 export function toSyncPayload(s: Settings): Record<string, unknown> {
-  const { themePreset, accentColor, bgColor, cardColor, fontColor, ...syncable } = s;
-  void themePreset; void accentColor; void bgColor; void cardColor; void fontColor;
+  const { profileOwnerId, themePreset, accentColor, bgColor, cardColor, fontColor, ...syncable } = s;
+  void profileOwnerId; void themePreset; void accentColor; void bgColor; void cardColor; void fontColor;
   return { ...stripUsdaKey(syncable as Record<string, unknown>), ...normalizeAiSettings(s) };
 }
 
@@ -47,5 +48,20 @@ export function mergeRemoteSettings(remote: Partial<Settings> | null | undefined
   }));
   if (cur.dayStartHour !== DEFAULT_SETTINGS.dayStartHour) merged.dayStartHour = cur.dayStartHour;
   if (JSON.stringify(cur.targets) !== JSON.stringify(DEFAULT_SETTINGS.targets)) merged.targets = cur.targets;
+
+  // Dietary profiles are account-scoped. On an account switch, never carry the
+  // previous account's profile over; for the same account keep the newer edit.
+  const remoteOwner = (remote as Partial<Settings>).profileOwnerId;
+  const curProfile = normalizeFoodProfile(cur.foodProfile);
+  const remoteProfile = remote.foodProfile ? normalizeFoodProfile(remote.foodProfile) : undefined;
+  const sameOwner = !!remoteOwner && remoteOwner === cur.profileOwnerId;
+  if (remoteProfile && (!sameOwner || remoteProfile.updatedAt >= curProfile.updatedAt)) {
+    merged.foodProfile = remoteProfile;
+  } else if (remoteOwner && !sameOwner && cur.profileOwnerId) {
+    merged.foodProfile = DEFAULT_FOOD_PROFILE;
+  } else {
+    merged.foodProfile = curProfile;
+  }
+  merged.profileOwnerId = remoteOwner || cur.profileOwnerId || '';
   return merged;
 }

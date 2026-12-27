@@ -14,6 +14,7 @@
     "android:build:all": "tauri android build",
     "test:barcode": "esbuild tests/barcode.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/barcode-test.mjs && node node_modules/.cache/barcode-test.mjs",
     "test:nutrition": "esbuild tests/nutrition.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/nutrition-test.mjs && node node_modules/.cache/nutrition-test.mjs",
+    "test:preferences": "esbuild tests/preferences.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/preferences-test.mjs && node node_modules/.cache/preferences-test.mjs",
     "test:eval": "esbuild tests/nutrition-eval.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/nutrition-eval.mjs && node node_modules/.cache/nutrition-eval.mjs",
     "test:webresearch": "esbuild tests/webresearch.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/webresearch-test.mjs && node node_modules/.cache/webresearch-test.mjs",
     "test:usda": "esbuild tests/usda-proxy.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/usda-proxy-test.mjs && node node_modules/.cache/usda-proxy-test.mjs",
