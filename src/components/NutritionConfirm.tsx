@@ -43,6 +43,7 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
   const [busy, setBusy] = useState<'lookup' | 'ai' | null>(null);
   const [error, setError] = useState('');
   const [manual, setManual] = useState({ calories: '', protein: '', carbs: '', fat: '' });
+  const [meal, setMeal] = useState<MealType>(mealType);
 
   const choices = useMemo(() => resolutionChoices(current), [current]);
   const chosen = choices.find(c => c.candidateId === chosenId) ?? choices[0];
@@ -78,7 +79,7 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
 
   const handleConfirm = () => {
     if (scaled) {
-      onConfirm(createResolvedEntry(current, scaled, description.trim() || scaled.foodName, mealType));
+      onConfirm(createResolvedEntry(current, scaled, description.trim() || scaled.foodName, meal));
       return;
     }
     const calories = Math.max(0, Number(manual.calories) || 0);
@@ -91,7 +92,7 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
       protein: Math.max(0, Number(manual.protein) || 0),
       carbs: Math.max(0, Number(manual.carbs) || 0),
       fat: Math.max(0, Number(manual.fat) || 0),
-      mealType,
+      mealType: meal,
       sourceName: 'Entered by you',
       resolutionMethod: 'manual-entry',
     });
@@ -122,6 +123,24 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
                 {busy === 'lookup' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />} Look up
               </button>
             </div>
+          </div>
+
+          <div className="flex items-center gap-1.5" role="group" aria-label="Meal type">
+            <span className="text-[10px] uppercase tracking-[.14em] font-bold shrink-0" style={{ color: 'var(--onSurfaceVariant)' }}>Meal</span>
+            {MEAL_TYPES.map(option => {
+              const active = meal === option.value;
+              return (
+                <button key={option.value} type="button" onClick={() => setMeal(option.value)} aria-pressed={active}
+                  className="px-2.5 py-1 text-[10px] uppercase tracking-wider font-bold rounded-md"
+                  style={{
+                    background: active ? 'var(--primary)' : 'transparent',
+                    color: active ? 'var(--onPrimary)' : 'var(--onSurfaceVariant)',
+                    border: `1px solid ${active ? 'var(--primary)' : 'var(--outlineVariant)'}`,
+                  }}>
+                  {option.label}
+                </button>
+              );
+            })}
           </div>
 
           {choices.length > 1 && (
@@ -231,7 +250,7 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
           <button type="button" onClick={handleConfirm} disabled={busy !== null}
             className="flex-1 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
             style={{ background: 'var(--primary)', color: 'var(--onPrimary)' }}>
-            <Check className="w-4 h-4" /> Add to {MEAL_TYPES.find(m => m.value === mealType)?.label.toLowerCase() ?? 'log'}
+            <Check className="w-4 h-4" /> Add to {MEAL_TYPES.find(m => m.value === meal)?.label.toLowerCase() ?? 'log'}
           </button>
         </div>
       </div>
