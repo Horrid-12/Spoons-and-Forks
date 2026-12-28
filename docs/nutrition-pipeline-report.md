@@ -22,8 +22,8 @@
 | `rank.ts` | Deterministic source-type, exactness, entity, variant, country, recency, serving, inference and validation penalties; confidence classes `verified` / `strong` / `estimated` / `ambiguous`; close competing matches become ambiguous; AI/recipe never verified. |
 | `normalize.ts` | Basis-aware scaling; never converts ml<->g without a source-published density/measure; uses source piece/pack weights; refuses missing weights; rescaling for confirmation UI. |
 | `validate.ts` | Negative values, missing fields, Atwater energy consistency, implausible density, per-serving vs per-100 g cross-checks. |
-| `cache.ts` | Normalized entity/item/variant/country/quantity-unit/category key (version-prefixed `v3`); TTLs by source type; memory cache; SQLite adapter in `db.ts` (`nutrition_cache`). AI entries are cached as estimated and returned unchanged. |
-| `resolve.ts` | Cache -> mixed-component recursion -> provider fan-out with per-provider timeout/abort -> ranking -> conversion fallback to next usable candidate -> AI last resort -> evidence/alternatives/cache. |
+| `cache.ts` | Normalized entity/item/variant/country/quantity-unit/category key (version-prefixed `v12`); TTLs by source type; memory cache; SQLite adapter in `db.ts` (`nutrition_cache`). AI entries are cached as estimated and returned unchanged; results personalized by a food profile bypass the shared cache. |
+| `resolve.ts` | Personal food preference matching and restriction conflicts -> cache -> mixed-component recursion -> provider fan-out with per-provider timeout/abort -> ranking -> conversion fallback to next usable candidate -> AI last resort -> evidence/alternatives/cache. |
 | `entry.ts` | Converts a resolution to `FoodEntry` with provenance JSON (source, URL, type, dates, matched food, serving+basis, per-basis and final values, method, confidence, components). |
 
 ## 3. Persistence, UI and settings
@@ -34,6 +34,9 @@
 - `LogInput` auto-logs only `requiresConfirmation === false` results (verified/strong); queues confirmation for ambiguous/estimated/unresolved or conversion issues. Barcode scanner button and flow unchanged.
 - `TodaysLog` shows a confidence badge whose title contains source/matched-food/serving metadata.
 - Settings no longer exposes a personal USDA key input; signed-in users get built-in USDA access through the shared Supabase Edge Function proxy (60 uncached lookups/hour per user, 180-day shared cache, global upstream 429 breaker). Legacy local `usdaApiKey` rows are deleted on startup and stripped from Supabase settings sync.
+- Settings exposes Dietary preferences (`src/components/DietaryPreferences.tsx`, `src/lib/preferences.ts`): diet type, allergies/intolerances/avoided ingredients/restrictions, cooking/spice/sweetness/milk/portion preferences, and per-food definitions (aliases, preparation, ingredients, serving default). Saved definitions resolve as source `personal` (`personal-preference`); hard restriction conflicts require confirmation; repeated corrections can offer to save a usual preparation; profiles are stored per owner in SQLite `food_profiles` and synced via `foodProfile`.
+- `NutritionConfirm` includes a meal-type selector, so resolved foods can be logged to a different meal than the input selector.
+- Settings includes `Coastal`, `Coffeehouse`, and `Cheese Board` theme presets alongside editable Light/Dark palettes; `themePreset` stays local and is excluded from Supabase sync.
 
 ## 4. Policy compliance
 
@@ -108,6 +111,7 @@ Command: `npm run eval:nutrition:live` (5 cases, no cache, 15 s timeout; run bef
 
 ## 7. Shared USDA proxy verification (2026-12-20)
 
+- `npm run test:preferences`: personal definition resolution, explicit overrides, restriction/allergy conflicts, missing-quantity warnings, most-specific matching, usual-preparation suggestions, owner isolation/recency merge, and sync payload checks.
 - `npm run test:usda`: 19 checks passed (Edge Function auth/validation, cache hit/miss and negative cache, concurrent dedupe, 60/hour per-user limit, global 429 breaker, upstream failures, fixed endpoint/normalization, credential-leakage checks, proxy-only client flow/fallback, settings-sync stripping, GPT-OSS 120B default and local model precedence).
 - `npm run test:nutrition`: 41 checks passed. `npm run test:webresearch`: 11 checks passed (including DuckDuckGo official-site discovery, Tauri binary-JSON direct-fetch fallback, trusted non-matching official domains, exact product preference over no-added-sugar variants, broader official-site search queries, direct product-page preference, product-link crawl priority, official-site fallback, two-column per-100g label parsing, Naturals Mango Ice Cream official page resolution). `npm run test:eval`: 22 fixture cases passed. `npm run test:barcode`: 26 checks passed.
 - Live probe 2026-12-22: `5 Roti` and `5 Chapati` resolve as homemade via AI estimate to 550 kcal for 5 (~110 kcal each) with no Open Food Facts candidates; `2 rotis` resolves to 220 kcal. AI estimate no longer multiplies an explicit quantity twice. `1 TBSP Peanut Chutney` now resolves to an estimated value instead of a no-convertible-source dead end. `Apple` no longer shows branded Open Food Facts products; it falls back to generic USDA/AI data unless the query names a brand.

@@ -32,7 +32,7 @@ Spoons and Forks runs a **React + TypeScript SPA inside a Tauri v2 WebView**, ba
 
 - **Frontend WebView (React 18 + Vite + Tailwind CSS):** `App.tsx` orchestrates lifecycle, auth gating, sync, and theming across UI components, hooks (`useFoodLog`, `useSettings`), domain libraries (`src/lib/*`), the multi-tier nutrition pipeline (`src/lib/nutrition/*`), and the lazy-loaded on-device ZXing barcode decoder.
 - **Tauri v2 Rust Shell (`src-tauri`):** Exposes `web_fetch` (used by official web research with SSRF guard and `pdf-extract`) and `web_ocr_image` (registered `ocrs`/`rten` ONNX OCR pipeline, currently unused by the UI), plus plugins (`sql`, `updater`, `deep-link`, `opener`, `m3`, `single-instance`) and the custom Android `google-auth` plugin (Credential Manager).
-- **Local Storage:** SQLite database (`spoons-and-forks.db`) storing `entries`, `settings`, `cached_products`, and `nutrition_cache`; app cache dir reserved for `ocr-models/*.onnx`.
+- **Local Storage:** SQLite database (`spoons-and-forks.db`) storing `entries`, `settings`, `food_profiles`, `cached_products`, and `nutrition_cache`; app cache dir reserved for `ocr-models/*.onnx`.
 - **External Services:** Supabase Auth (PKCE, email/password, Google ID token), Supabase Postgres (`entries`, `user_settings`, and service-role-only `usda_*` proxy tables), the `usda-search` Edge Function proxy, USDA FoodData Central, Open Food Facts (Product v2 + Search-a-licious), official brand websites/PDFs (via Bing RSS + Rust `web_fetch`), Groq API, Google Gemini API (including Search Grounding), and GitHub Releases (desktop updater + Android APK).
 
 ---
@@ -104,7 +104,8 @@ Spoons and Forks/
 │   │   ├── StatsSummary.tsx         # Quick pantry/trend summary card
 │   │   ├── StatisticsView.tsx       # Multi-day analytics view + charts.tsx
 │   │   ├── HistoryModal.tsx         # Past logical days browser & editor
-│   │   ├── SettingsModal.tsx        # Theme, palettes, day start hour, targets, API keys, sync, updater
+│   │   ├── SettingsModal.tsx        # Theme presets, palettes, dietary preferences, targets, API keys, sync, updater
+│   │   ├── DietaryPreferences.tsx   # Personal diet/restriction profile & per-food definitions editor
 │   │   ├── AuthModal.tsx            # Email/password + Google sign-in (native Android & browser PKCE)
 │   │   ├── BarcodeScanner.tsx       # Live camera / photo / upload / manual barcode UI
 │   │   ├── ProductConfirm.tsx       # Packaged product confirmation & serving basis scaling
@@ -128,7 +129,8 @@ Spoons and Forks/
 │       ├── dayLogic.ts              # Logical day boundary calculation (dayStartHour)
 │       ├── meal.ts / mealType.ts    # Meal grouping & time-based inference
 │       ├── stats.ts                 # Historical aggregations
-│       ├── theme.ts                 # CSS custom properties & dark palette derivation
+│       ├── preferences.ts           # Personal food profile, conflict matching, usual-preparation suggestions
+│       ├── theme.ts                 # Theme presets, CSS custom properties & dark palette derivation
 │       ├── defaults.ts / platform.ts / utils.ts
 │       └── nutrition/               # Multi-tier nutrition resolution engine
 │           ├── types.ts             # Pipeline types (Evidence, SourceCandidate, etc.)
@@ -156,7 +158,7 @@ Spoons and Forks/
 ├── supabase/
 │   ├── functions/usda-search/       # Deno Edge Function proxy (index.ts + core.ts)
 │   └── migrations/                  # Postgres migrations (entries provenance, usda proxy tables)
-└── tests/                           # Unit & live eval suites (barcode, nutrition, eval, webresearch, usda proxy)
+└── tests/                           # Unit & live eval suites (barcode, nutrition, preferences, eval, webresearch, usda proxy)
 ```
 
 ---
@@ -165,7 +167,7 @@ Spoons and Forks/
 
 ### 1. Startup, Auth & Sync Lifecycle
 
-On launch, `App.tsx` loads local settings and food entries from SQLite, checks auth state, runs bidirectional Supabase sync serialized through `syncLockRef`, and gates the main journal behind sign-in.
+On launch, `App.tsx` loads local settings and food entries from SQLite, checks auth state, aligns the owner-scoped `food_profiles` row to the signed-in account, runs bidirectional Supabase sync serialized through `syncLockRef`, and gates the main journal behind sign-in.
 
 ```mermaid
 sequenceDiagram
@@ -199,7 +201,7 @@ sequenceDiagram
 
 **Key details:**
 - **Logical days:** `useFoodLog` filters `todaysEntries` via `getLogicalDayString(timestamp, dayStartHour)`, so late-night logs before `dayStartHour` count toward the previous day.
-- **Settings merge precedence:** `settingsSync.ts` (`toSyncPayload()` / `mergeRemoteSettings()`) ensures device palette colors, `themeMode`, legacy `usdaApiKey` (stripped on push/pull; never synced), and non-empty local AI API keys win over remote values; remote settings fill in missing fields.
+- **Settings merge precedence:** `settingsSync.ts` (`toSyncPayload()` / `mergeRemoteSettings()`) ensures device palette colors, `themePreset`, `themeMode`, `profileOwnerId`, legacy `usdaApiKey` (stripped on push/pull; never synced), and non-empty local AI API keys win over remote values; `foodProfile` syncs across devices, is owner-scoped locally in `food_profiles` (account-switch isolation, same-owner merge by recency), and remote settings fill in missing fields.
 - **Legacy migration:** `importFromLocalStorage()` migrates old `nutrack-log` and `spoons-and-forks-settings` keys into SQLite once and removes them.
 
 ---
@@ -209,22 +211,24 @@ sequenceDiagram
 Submitted text from [LogInput.tsx](src/components/LogInput.tsx) is split on commas (one meal, multiple entries). Each segment runs independently through `resolveFood()` in [resolve.ts](src/lib/nutrition/resolve.ts):
 
 1. **Parse:** `identifyFood()` extracts quantity, unit, entity/brand, category, variants, country, and component parts.
-2. **Cache lookup:** Checks SQLite `nutrition_cache` for an unexpired `v3` entry; returns immediately on hit.
-3. **Mixed-item recursion:** If multiple components are detected (`depth < 2`), each resolves recursively and is combined via `combineMixed()`.
-4. **Parallel evidence providers (15s timeout each):**
+2. **Personal preferences:** When a food profile is active, `matchPersonalPreference()` resolves matching saved food definitions (source type `personal`, method `personal-preference`) and `findPreferenceConflicts()` adds restriction/allergy warnings that require explicit confirmation. Personalized results bypass the shared cache.
+3. **Cache lookup:** Checks SQLite `nutrition_cache` for an unexpired `v12` entry; returns immediately on hit.
+4. **Mixed-item recursion:** If multiple components are detected (`depth < 2`), each resolves recursively and is combined via `combineMixed()`.
+5. **Parallel evidence providers (15s timeout each):**
    - **USDA FoodData Central** (via the authenticated `usda-search` JWT proxy; signed-out users skip USDA).
    - **Open Food Facts** text search (`nutrition-db`).
    - **Official Web Research** (when an entity is present and non-homemade): Bing RSS / AI site hint -> Rust `web_fetch` -> HTML/PDF parsing or grounded AI extraction.
    - **Gemini Grounded Research** (when `geminiApiKey` is set; verifies citation hosts against grounding metadata).
-5. **Rank & fallback:** `rankCandidates()` scores candidates by source weight, exactness, entity/variant/country match, and validation penalties. If empty, or if homemade/entity items lack an exact match, `aiEstimate` (Groq/Gemini) runs and is re-ranked (always tagged `estimated`).
-6. **Portion conversion & validation:** Picks the highest-ranked candidate convertible to the requested portion (`normalize.ts`), runs `classifyConfidence()` and `validateNutrition()` (Atwater check, density, negatives), and saves the result to SQLite `nutrition_cache`.
-7. **Log or confirm:** High-confidence entries auto-log via `createResolvedEntry()` -> `insertEntry()` (SQLite + Supabase). Ambiguous, estimated, or unresolved results open the `NutritionConfirm` modal (switch source, rescale quantity, re-search, or run an AI estimate).
+6. **Rank & fallback:** `rankCandidates()` scores candidates by source weight, exactness, entity/variant/country match, and validation penalties. If empty, or if homemade/entity items lack an exact match, `aiEstimate` (Groq/Gemini) runs and is re-ranked (always tagged `estimated`).
+7. **Portion conversion & validation:** Picks the highest-ranked candidate convertible to the requested portion (`normalize.ts`), runs `classifyConfidence()` and `validateNutrition()` (Atwater check, density, negatives), and saves the result to SQLite `nutrition_cache`.
+8. **Log or confirm:** High-confidence entries auto-log via `createResolvedEntry()` -> `insertEntry()` (SQLite + Supabase). Ambiguous, estimated, or unresolved results open the `NutritionConfirm` modal (switch source, rescale quantity, re-search, choose/change meal type, run an AI estimate, or save repeated corrections as your usual preparation).
 
 **Source weights & cache TTLs:**
 
 | Source Type | Rank Weight | Cache TTL (`cache.ts`) |
 | --- | --- | --- |
 | `official` (brand/restaurant site or PDF) | `100` | 30 days |
+| `personal` (saved food definition) | `100` | not cached (profile-specific) |
 | `label` | `95` | 30 days |
 | `government-db` (USDA FDC) | `90` | 180 days |
 | `nutrition-db` (Open Food Facts) | `75` | 30 days |
@@ -286,7 +290,7 @@ Every mutation in [db.ts](src/lib/db.ts) is serialized through an in-process asy
 
 ### 6. Theming & Platform Adaptation
 
-- **Non-Android & custom theme mode:** [theme.ts](src/lib/theme.ts) resolves `themeMode` (`system` | `light` | `dark`) using `prefers-color-scheme`, derives a dark palette from the light palette when unset (`deriveDarkPalette`), and injects CSS custom properties (`--bg`, `--card`, `--font`, `--accent`, `--primary`, etc.) on the root container and `document.body`.
+- **Non-Android & custom theme mode:** [theme.ts](src/lib/theme.ts) resolves `themeMode` (`system` | `light` | `dark`) using `prefers-color-scheme`, applies `Coastal` / `Coffeehouse` / `Cheese Board` theme presets (`themePreset`), derives a dark palette from the light palette when unset (`deriveDarkPalette`), and injects CSS custom properties (`--bg`, `--card`, `--font`, `--accent`, `--primary`, etc.) on the root container and `document.body`.
 - **Android Material You:** When `isAndroid() && settings.useSystemTheme`, `App.tsx` skips custom CSS vars and calls `M3.applyColors(mode)` + `M3.setBarColor(mode)` via `tauri-plugin-m3`.
 - **One-time migrations:** Untouched legacy Discord-like dark palette migrates to the Coastal palette (`#FFFFFF`, `#FFFDF7`, `#25345B`, `#78952D`), and older `light` defaults migrate once to `system` (`themeModeSystemMigrated`).
 
@@ -330,6 +334,12 @@ erDiagram
         TEXT value "JSON-encoded value"
     }
 
+    SQLITE_FOOD_PROFILES {
+        TEXT owner_id PK "Supabase user id or local"
+        TEXT profile_json "PersonalFoodProfile including definitions"
+        INTEGER updated_at
+    }
+
     SQLITE_CACHED_PRODUCTS {
         TEXT barcode PK
         TEXT product_name
@@ -344,7 +354,7 @@ erDiagram
     }
 
     SQLITE_NUTRITION_CACHE {
-        TEXT cache_key PK "v3|entity|food|variants|country|qty|category"
+        TEXT cache_key PK "v12|entity|food|variants|country|qty|category"
         TEXT payload_json "Serialized NutritionResolution"
         TEXT source_type
         INTEGER fetched_at
@@ -464,5 +474,6 @@ User-supplied runtime keys stored locally in SQLite `settings`: `groqApiKey`, `g
 | `npm run test:nutrition` | `esbuild` + Node | Runs [tests/nutrition.test.ts](tests/nutrition.test.ts) (offline pipeline unit tests). |
 | `npm run test:eval` | `esbuild` + Node | Runs [tests/nutrition-eval.test.ts](tests/nutrition-eval.test.ts) against [fixtures/nutrition-cases.ts](tests/fixtures/nutrition-cases.ts). |
 | `npm run test:webresearch` | `esbuild` + Node | Runs [tests/webresearch.test.ts](tests/webresearch.test.ts). |
+| `npm run test:preferences` | `esbuild` + Node | Runs [tests/preferences.test.ts](tests/preferences.test.ts) (dietary profile matching, conflicts, usual-preparation suggestions, owner isolation). |
 | `npm run test:usda` | `esbuild` + Node | Runs [tests/usda-proxy.test.ts](tests/usda-proxy.test.ts) (shared proxy handler, client flow, settings-sync stripping). |
 | `npm run eval:nutrition:live` | `esbuild` + Node (`--env-file-if-exists=.env`) | Runs live nutrition resolution evaluation against real APIs. |

@@ -44,6 +44,8 @@
 
 - Organize Today's table across four meal sections (`Breakfast`, `Lunch`, `Dinner`, `Snack`) with automatic time-of-day meal-type inference and per-row meal-type switching
 - Edit entry calorie values inline directly in Today's table
+- Save personal dietary preferences (diet type, allergies, avoided ingredients, spice/sweetness, portion size) and per-food definitions with aliases, preparation, ingredients, and serving defaults; restriction conflicts require explicit confirmation and repeated corrections can be saved as your usual preparation
+- Pick or change the meal type while confirming a resolved food
 - Browse a collapsible day-by-day Food History archive grouped by logical day and meal
 - Customize daily calorie and macro targets as well as the daily cycle start hour (`0–23`, default `05:00`)
 
@@ -65,7 +67,7 @@
 ### <img src="./docs/assets/icons/palette.svg" width="16" alt=""> Custom Theming
 
 - Switch between `System` (default), `Light`, and `Dark` theme modes
-- Customize independent Light and Dark color palettes (accent, background/paper, card, and ink/font colors) directly in Settings
+- Choose from built-in `Coastal`, `Coffeehouse`, and `Cheese Board` theme presets, or customize independent Light and Dark color palettes (accent, background/paper, card, and ink/font colors) directly in Settings
 - Existing installations with `useSystemTheme` enabled continue to support Android 12+ Material You dynamic colors via `tauri-plugin-m3`, while new installs use the built-in customizable Light and Dark palettes
 
 ### <img src="./docs/assets/icons/database.svg" width="16" alt=""> Local-First Storage
