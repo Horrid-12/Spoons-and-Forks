@@ -115,20 +115,19 @@ function App() {
   }, [syncReady, settings, settingsLoading, logLoading, entries, reload]);
 
   // One-time repair for today's entries that inherited the old stale "snack"
-  // default from a LogInput left open since the afternoon. V2 also catches
-  // entries logged while an older bundle was still mounted after V1 ran.
+  // default or were overwritten by a remote row that could not sync meal_type.
   useEffect(() => {
     if (!syncReady || settingsLoading || logLoading || !settings || staleSnackRepairRunning.current) return;
     staleSnackRepairRunning.current = true;
     (async () => {
       try {
-        if (await getMigrationFlag('staleSnackMealRepairV2Done')) return;
+        if (await getMigrationFlag('staleSnackMealRepairV3Done')) return;
         for (const entry of todaysEntries) {
           if (entry.mealType !== 'snack') continue;
           const inferred = inferMealType(entry.timestamp);
           if (inferred !== 'snack') await updateEntry(entry.id, { mealType: inferred });
         }
-        await setMigrationFlag('staleSnackMealRepairV2Done');
+        await setMigrationFlag('staleSnackMealRepairV3Done');
       } catch (error) {
         console.warn('[meal-type] repair skipped:', error);
       } finally {

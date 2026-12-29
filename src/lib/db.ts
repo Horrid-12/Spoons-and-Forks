@@ -384,6 +384,31 @@ export async function testSupabaseConnection(): Promise<string> {
   }
 }
 
+type SyncRow = Record<string, unknown>;
+
+/**
+ * Older remote schemas may be missing individual optional columns. Drop only
+ * the missing columns so meal_type and other supported fields still sync.
+ */
+async function upsertWithSchemaFallback(rows: SyncRow[]): Promise<{ error: { message: string; code?: string } | null; rows: SyncRow[] }> {
+  let payload = rows;
+  let { error } = await supabase.from('entries').upsert(payload as never[], { onConflict: 'id' });
+  const missing = new Set<string>();
+  while (error) {
+    const match = /column (?:"?([a-z_]+)"? of relation "entries"|entries\.([a-z_]+)) does not exist/i.exec(error.message);
+    const column = match?.[1] ?? match?.[2];
+    if (!column || missing.has(column)) break;
+    missing.add(column);
+    payload = payload.map(row => {
+      const copy = { ...row };
+      delete copy[column];
+      return copy;
+    });
+    ({ error } = await supabase.from('entries').upsert(payload as never[], { onConflict: 'id' }));
+  }
+  return { error, rows: payload };
+}
+
 export async function pushLocalToSupabase(): Promise<{ pushed: number; errors: string[] }> {
   try {
     const { data: { user } } = await supabase.auth.getUser();
@@ -392,7 +417,7 @@ export async function pushLocalToSupabase(): Promise<{ pushed: number; errors: s
     const local = await loadEntries();
     const localIds = new Set(local.map(e => e.id));
 
-    const withBarcode = local.map(e => ({
+    const rows: SyncRow[] = local.map(e => ({
       id: e.id,
       user_id: user.id,
       timestamp: e.timestamp,
@@ -413,22 +438,17 @@ export async function pushLocalToSupabase(): Promise<{ pushed: number; errors: s
       evidence_json: e.evidenceJson ?? null,
       micronutrients_json: e.micronutrients ? JSON.stringify(e.micronutrients) : null,
     }));
-    const withoutMealType = withBarcode.map(({ meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount, confidence, source_name, source_url, resolution_method, evidence_json, micronutrients_json, ...row }) => row);
-    const rows = withBarcode;
 
     if (rows.length > 0) {
-      let { error } = await supabase.from('entries').upsert(rows, { onConflict: 'id' });
-      if (error && /(meal_type|barcode|nutrition_|consumed_|confidence|source_name|source_url|resolution_method|evidence_json|micronutrients_json)/.test(error.message)) {
-        ({ error } = await supabase.from('entries').upsert(withoutMealType, { onConflict: 'id' }));
-      }
-      if (error) {
-        console.warn('[sync] pushLocalToSupabase batch failed:', error.message);
+      const result = await upsertWithSchemaFallback(rows);
+      if (result.error) {
+        console.warn('[sync] pushLocalToSupabase batch failed:', result.error.message);
         const errors: string[] = [];
         let pushed = 0;
-        for (const row of withoutMealType) {
-          const { error: singleErr } = await supabase.from('entries').upsert(row, { onConflict: 'id' });
-          if (singleErr) {
-            errors.push(`${row.description}: ${singleErr.message}`);
+        for (const row of rows) {
+          const single = await upsertWithSchemaFallback([row]);
+          if (single.error) {
+            errors.push(`${row.description}: ${single.error.message}`);
           } else {
             pushed++;
           }
@@ -472,7 +492,7 @@ export async function syncToSupabase(entry: FoodEntry, action: 'insert' | 'updat
         console.log(`[sync] Supabase delete OK: ${data?.length ?? 0} row(s) removed for id=${entry.id}`);
       }
     } else {
-      const row = {
+      const row: SyncRow = {
         id: entry.id,
         user_id: user.id,
         timestamp: entry.timestamp,
@@ -493,11 +513,7 @@ export async function syncToSupabase(entry: FoodEntry, action: 'insert' | 'updat
         evidence_json: entry.evidenceJson ?? null,
         micronutrients_json: entry.micronutrients ? JSON.stringify(entry.micronutrients) : null,
       };
-      let { error } = await supabase.from('entries').upsert(row, { onConflict: 'id' });
-      if (error && /(meal_type|barcode|nutrition_|consumed_|confidence|source_name|source_url|resolution_method|evidence_json|micronutrients_json)/.test(error.message)) {
-        const { meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount, confidence, source_name, source_url, resolution_method, evidence_json, micronutrients_json, ...legacyRow } = row;
-        ({ error } = await supabase.from('entries').upsert(legacyRow, { onConflict: 'id' }));
-      }
+      const { error } = await upsertWithSchemaFallback([row]);
       if (error) console.warn('[sync] Supabase upsert failed:', error.message, error.code);
     }
   } catch (e) {
