@@ -386,24 +386,40 @@ export async function testSupabaseConnection(): Promise<string> {
 
 type SyncRow = Record<string, unknown>;
 
+const missingRemoteColumns = new Set<string>();
+
+function missingColumnFromError(message: string): string | null {
+  const patterns = [
+    /Could not find the '([^']+)' column of 'entries'/i,
+    /column (?:"?([a-z0-9_]+)"? of relation "entries"|entries\.([a-z0-9_]+)) does not exist/i,
+    /column "([a-z0-9_]+)" does not exist/i,
+  ];
+  for (const pattern of patterns) {
+    const match = pattern.exec(message);
+    if (match) return match[1] ?? match[2] ?? null;
+  }
+  return null;
+}
+
+function withoutColumns(row: SyncRow, columns: Set<string>): SyncRow {
+  if (columns.size === 0) return row;
+  const copy = { ...row };
+  for (const column of columns) delete copy[column];
+  return copy;
+}
+
 /**
  * Older remote schemas may be missing individual optional columns. Drop only
  * the missing columns so meal_type and other supported fields still sync.
  */
 async function upsertWithSchemaFallback(rows: SyncRow[]): Promise<{ error: { message: string; code?: string } | null; rows: SyncRow[] }> {
-  let payload = rows;
+  let payload = rows.map(row => withoutColumns(row, missingRemoteColumns));
   let { error } = await supabase.from('entries').upsert(payload as never[], { onConflict: 'id' });
-  const missing = new Set<string>();
   while (error) {
-    const match = /column (?:"?([a-z_]+)"? of relation "entries"|entries\.([a-z_]+)) does not exist/i.exec(error.message);
-    const column = match?.[1] ?? match?.[2];
-    if (!column || missing.has(column)) break;
-    missing.add(column);
-    payload = payload.map(row => {
-      const copy = { ...row };
-      delete copy[column];
-      return copy;
-    });
+    const column = missingColumnFromError(error.message);
+    if (!column || missingRemoteColumns.has(column)) break;
+    missingRemoteColumns.add(column);
+    payload = payload.map(row => withoutColumns(row, missingRemoteColumns));
     ({ error } = await supabase.from('entries').upsert(payload as never[], { onConflict: 'id' }));
   }
   return { error, rows: payload };
