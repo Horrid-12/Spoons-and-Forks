@@ -39,19 +39,55 @@ function str(v: unknown): string | undefined {
   return typeof v === 'string' && v.trim() ? v.trim() : undefined;
 }
 
+/**
+ * Open Food Facts stores every nutrient amount in grams per basis.
+ * Convert to the display units used across the app (mg or µg).
+ */
+const OFF_MICRONUTRIENTS: Array<[keyof NutritionValues, string[], number]> = [
+  ['vitaminA', ['vitamin-a'], 1e6],
+  ['vitaminC', ['vitamin-c'], 1e3],
+  ['vitaminD', ['vitamin-d'], 1e6],
+  ['vitaminE', ['vitamin-e'], 1e3],
+  ['vitaminK', ['vitamin-k'], 1e6],
+  ['thiamin', ['vitamin-b1'], 1e3],
+  ['riboflavin', ['vitamin-b2'], 1e3],
+  ['niacin', ['vitamin-pp', 'vitamin-b3'], 1e3],
+  ['vitaminB6', ['vitamin-b6'], 1e3],
+  ['folate', ['vitamin-b9', 'folate'], 1e6],
+  ['vitaminB12', ['vitamin-b12'], 1e6],
+  ['calcium', ['calcium'], 1e3],
+  ['iron', ['iron'], 1e3],
+  ['magnesium', ['magnesium'], 1e3],
+  ['phosphorus', ['phosphorus'], 1e3],
+  ['potassium', ['potassium'], 1e3],
+  ['sodium', ['sodium'], 1e3],
+  ['zinc', ['zinc'], 1e3],
+  ['copper', ['copper'], 1e3],
+  ['manganese', ['manganese'], 1e3],
+  ['selenium', ['selenium'], 1e3],
+];
+
 function pickNutriments(n: Nutriments, suffix: string): NutritionValues {
   const kcal =
     num(n[`energy-kcal_${suffix}`]) ??
     (() => { const kj = num(n[`energy_${suffix}`]); return kj === undefined ? undefined : Math.round((kj / 4.184) * 10) / 10; })();
-  return {
+  const out: NutritionValues = {
     calories: kcal,
     protein: num(n[`proteins_${suffix}`]),
     carbohydrates: num(n[`carbohydrates_${suffix}`]),
     fat: num(n[`fat_${suffix}`]),
     fiber: num(n[`fiber_${suffix}`]),
     sugars: num(n[`sugars_${suffix}`]),
-    sodium: num(n[`sodium_${suffix}`]),
   };
+  for (const [key, names, factor] of OFF_MICRONUTRIENTS) {
+    for (const name of names) {
+      const raw = num(n[`${name}_${suffix}`]);
+      if (raw === undefined) continue;
+      out[key] = Math.round(raw * factor * 10000) / 10000;
+      break;
+    }
+  }
+  return out;
 }
 
 function brandOf(raw: OffProduct): string | undefined {

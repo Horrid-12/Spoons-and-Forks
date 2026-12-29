@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef, CSSProperties } from 'react';
 import { Header } from './components/Header';
 import { LogInput } from './components/LogInput';
 import { MacroDashboard } from './components/MacroDashboard';
+import { MicronutrientPanel } from './components/MicronutrientPanel';
 import { TodaysLog } from './components/TodaysLog';
 import { SettingsModal } from './components/SettingsModal';
 import { HistoryModal } from './components/HistoryModal';
@@ -13,7 +14,7 @@ import {
   testSupabaseConnection, pullSettingsFromSupabase, loadSettings,
   getMigrationFlag, setMigrationFlag, deleteEntryById, insertEntry,
 } from './lib/db';
-import { normalizeAiSettings } from './lib/ai';
+import { normalizeAiSettings, parseFoodWithAI } from './lib/ai';
 import { mergeRemoteSettings } from './lib/settingsSync';
 import { planLegacySplits } from './lib/legacySplit';
 import { supabase } from './lib/supabaseClient';
@@ -52,6 +53,7 @@ function App() {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const legacySplitRunning = useRef(false);
+  const micronutrientBackfillRunning = useRef(false);
 
   const mergeSettings = useCallback((remote: typeof settings) => {
     const cur = settingsRef.current;
@@ -109,6 +111,36 @@ function App() {
       }
     })();
   }, [syncReady, settings, settingsLoading, logLoading, entries, reload]);
+
+  // One-time estimate for today's older entries that predate micronutrient tracking.
+  useEffect(() => {
+    if (!syncReady || settingsLoading || logLoading || !settings || micronutrientBackfillRunning.current) return;
+    const ai = normalizeAiSettings(settings);
+    if (!ai.groqApiKey.trim() && !ai.geminiApiKey.trim()) return;
+    const candidates = todaysEntries.filter(e => !e.micronutrients && e.description.trim()).slice(0, 12);
+    if (candidates.length === 0) return;
+    micronutrientBackfillRunning.current = true;
+    (async () => {
+      try {
+        if (await getMigrationFlag('micronutrientAiBackfillDone')) return;
+        for (const entry of candidates) {
+          try {
+            const [estimate] = await parseFoodWithAI(entry.description, ai);
+            if (estimate?.micronutrients) {
+              await updateEntry(entry.id, { micronutrients: estimate.micronutrients });
+            }
+          } catch (error) {
+            console.warn('[micronutrients] backfill skipped entry:', error);
+          }
+        }
+        await setMigrationFlag('micronutrientAiBackfillDone');
+      } catch (error) {
+        console.warn('[micronutrients] backfill skipped:', error);
+      } finally {
+        micronutrientBackfillRunning.current = false;
+      }
+    })();
+  }, [syncReady, settings, settingsLoading, logLoading, todaysEntries, updateEntry]);
 
   useEffect(() => {
     if (!settings) return;
@@ -377,6 +409,7 @@ function App() {
               />
               <MacroDashboard entries={todaysEntries} targets={settings.targets} />
             </section>
+            <MicronutrientPanel entries={todaysEntries} />
             <StatsSummary
               entries={entries}
               targets={settings.targets}

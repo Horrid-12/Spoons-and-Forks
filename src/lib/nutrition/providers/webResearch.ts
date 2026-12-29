@@ -434,7 +434,9 @@ SOURCE TEXT:
 ${text.slice(0, MAX_AI_CHARS)}
 
 Return ONLY raw JSON:
-{"found":true,"matchedFood":"name exactly as in source","serving":{"description":"1 serve","grams":255},"basis":"serving|100g","nutrition":{"calories":618.54,"protein":17.84,"carbs":60.67,"fat":34.13,"fiber":4.77}}`;
+{"found":true,"matchedFood":"name exactly as in source","serving":{"description":"1 serve","grams":255},"basis":"serving|100g","nutrition":{"calories":618.54,"protein":17.84,"carbs":60.67,"fat":34.13,"fiber":4.77}}
+
+If the source explicitly lists vitamins or minerals, include them using keys vitaminA (µg RAE), vitaminC (mg), vitaminD (µg), vitaminE (mg), vitaminK (µg), thiamin (mg), riboflavin (mg), niacin (mg), vitaminB6 (mg), folate (µg DFE), vitaminB12 (µg), calcium (mg), iron (mg), magnesium (mg), phosphorus (mg), potassium (mg), sodium (mg), zinc (mg), copper (mg), manganese (mg), selenium (µg). Omit anything not printed in the source.`;
 }
 
 function numberAppearsInSource(value: number | undefined, text: string): boolean {
@@ -478,9 +480,30 @@ async function aiExtractWithProvider(text: string, id: FoodIdentification, ctx: 
       carbohydrates: val(n.carbs ?? n.carbohydrates),
       fat: val(n.fat),
       fiber: val(n.fiber),
+      vitaminA: val(n.vitaminA),
+      vitaminC: val(n.vitaminC),
+      vitaminD: val(n.vitaminD),
+      vitaminE: val(n.vitaminE),
+      vitaminK: val(n.vitaminK),
+      thiamin: val(n.thiamin),
+      riboflavin: val(n.riboflavin),
+      niacin: val(n.niacin),
+      vitaminB6: val(n.vitaminB6),
+      folate: val(n.folate),
+      vitaminB12: val(n.vitaminB12),
+      calcium: val(n.calcium),
+      iron: val(n.iron),
+      magnesium: val(n.magnesium),
+      phosphorus: val(n.phosphorus),
+      potassium: val(n.potassium),
+      sodium: val(n.sodium),
+      zinc: val(n.zinc),
+      copper: val(n.copper),
+      manganese: val(n.manganese),
+      selenium: val(n.selenium),
     };
     if (nutrition.calories === undefined) return null;
-    for (const value of [nutrition.calories, nutrition.protein, nutrition.carbohydrates, nutrition.fat, nutrition.fiber]) {
+    for (const value of Object.values(nutrition)) {
       if (!numberAppearsInSource(value, text)) return null;
     }
     const grams = val(parsed.serving?.grams);

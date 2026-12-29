@@ -5,6 +5,7 @@ import { resolutionChoices, rescaleResolved } from '../lib/nutrition/resolve';
 import { createResolvedEntry } from '../lib/nutrition/entry';
 import type { Confidence, NutritionResolution } from '../lib/nutrition/types';
 import { formatNutrient } from '../lib/nutritionCalc';
+import { formatMicronutrientAmount, MICRONUTRIENT_DEFINITIONS } from '../lib/micronutrients';
 import { MEAL_TYPES } from '../lib/mealType';
 import { normalizeFoodKey, recordCorrection, saveUsualPreparation, shouldOfferUsualSuggestion, type PersonalFoodProfile } from '../lib/preferences';
 import { AnimatedModal } from './AnimatedModal';
@@ -127,6 +128,9 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
     confirmNow();
   };
 
+  const microRows = scaled
+    ? MICRONUTRIENT_DEFINITIONS.filter(d => scaled.values[d.key] !== undefined)
+    : [];
   const e = scaled?.evidence ?? chosen?.evidence;
   const confidence = e?.confidence ?? 'ambiguous';
   const isEstimate = e
@@ -216,6 +220,21 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
                   </div>
                 ))}
               </div>
+              {microRows.length > 0 && (
+                <details>
+                  <summary className="text-[11px] font-bold cursor-pointer" style={{ color: 'var(--accent)' }}>
+                    Vitamins &amp; minerals ({microRows.length})
+                  </summary>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs mt-1.5">
+                    {microRows.map(d => (
+                      <div key={d.key} className="flex justify-between tabular-nums">
+                        <span style={{ color: 'var(--onSurfaceVariant)' }}>{d.label}</span>
+                        <span className="font-semibold">{formatMicronutrientAmount(scaled.values[d.key] ?? 0)} {d.unit}</span>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
               <div className="text-[11px] space-y-1">
                 <p>
                   <span className="font-bold" style={{ color: CONFIDENCE_COLOR[confidence] }}>{CONFIDENCE_LABEL[confidence]}</span>

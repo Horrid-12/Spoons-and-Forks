@@ -1,5 +1,6 @@
 import type { NutritionValues } from '../barcode';
 import type { FoodEntry, MealType } from '../../types';
+import { extractMicronutrients } from '../micronutrients';
 import type { NutritionResolution, ResolvedNutrition } from './types';
 
 export interface StoredEvidence {
@@ -61,6 +62,7 @@ export function createResolvedEntry(
         confidence: part.evidence.confidence,
       })),
   };
+  const micronutrients = extractMicronutrients(resolved.values);
   return {
     id: crypto.randomUUID(),
     timestamp,
@@ -70,6 +72,7 @@ export function createResolvedEntry(
     carbs: resolved.carbs,
     fat: resolved.fat,
     mealType,
+    ...(Object.keys(micronutrients).length > 0 ? { micronutrients } : {}),
     nutritionBasis: resolved.basis,
     consumedAmount: resolved.consumedAmount,
     confidence: resolved.evidence.confidence,

@@ -7,6 +7,7 @@ import {
   createUsdaProvider, createOpenFoodFactsProvider,
 } from '../src/lib/nutrition/index';
 import { createResolvedEntry, describeEntrySource } from '../src/lib/nutrition/entry';
+import { extractMicronutrients, normalizeMicronutrients, sumMicronutrients, dailyValuePercent, formatMicronutrientAmount } from '../src/lib/micronutrients';
 import type { NutritionProvider, ResolveContext, SourceCandidate } from '../src/lib/nutrition/index';
 import type { UsdaProxyFetcher } from '../src/lib/nutrition/providers/usda';
 
@@ -464,6 +465,10 @@ await check('usda provider: maps live-shaped FDC record, measures and nutrients'
         { nutrientNumber: '203', nutrientName: 'Protein', unitName: 'G', value: 1.09 },
         { nutrientNumber: '205', nutrientName: 'Carbohydrate', unitName: 'G', value: 22.84 },
         { nutrientNumber: '204', nutrientName: 'Total lipid (fat)', unitName: 'G', value: 0.33 },
+        { nutrientNumber: '401', nutrientName: 'Vitamin C', unitName: 'MG', value: 8.7 },
+        { nutrientNumber: '306', nutrientName: 'Potassium', unitName: 'MG', value: 358 },
+        { nutrientNumber: '435', nutrientName: 'Folate, DFE', unitName: 'UG', value: 20 },
+        { nutrientNumber: '417', nutrientName: 'Folate, total', unitName: 'UG', value: 99 },
       ],
     }];
   };
@@ -479,6 +484,9 @@ await check('usda provider: maps live-shaped FDC record, measures and nutrients'
   assert.equal(r.selected?.evidence.sourceType, 'government-db');
   assert.equal(r.selected?.evidence.sourceUrl, 'https://fdc.nal.usda.gov/fdc-app.html#/food-details/173944/nutrients');
   assert.equal(r.selected?.evidence.publishedAt, '2019-04-01');
+  assert.equal(r.selected?.values.vitaminC, 10.3);
+  assert.equal(r.selected?.values.potassium, 422.4);
+  assert.equal(r.selected?.values.folate, 23.6); // DFE preferred over total folate
 });
 
 await check('openfoodfacts provider: uses search service, normalizes brands, propagates failures', async () => {
@@ -592,7 +600,10 @@ await check('resolver: falls back to AI estimate when no source is convertible',
 
 await check('ai estimate: respects explicit quantity without double-scaling', async () => {
   const aiResponse = (calories: number, protein: number, carbs: number, fat: number) => mockResponse({
-    choices: [{ message: { content: JSON.stringify({ edible: true, calories, protein, carbs, fat }) } }],
+    choices: [{ message: { content: JSON.stringify({
+      edible: true, calories, protein, carbs, fat,
+      vitaminC: 60, calcium: 400, iron: 4, sodium: 500,
+    }) } }],
   });
   await withFetch(async (url, init) => {
     assert.match(url, /api\.groq\.com/);
@@ -611,11 +622,17 @@ await check('ai estimate: respects explicit quantity without double-scaling', as
     assert.equal(pieces.selected?.quantity, 5);
     assert.equal(pieces.selected?.evidence.sourceType, 'ai-estimate');
     assert.equal(pieces.confidence, 'estimated');
+    assert.equal(pieces.selected?.values.vitaminC, 60);
+    assert.equal(pieces.selected?.values.calcium, 400);
+    const piecesEntry = createResolvedEntry(pieces, pieces.selected!, '5 Chapati', 'lunch', NOW);
+    assert.equal(piecesEntry.micronutrients?.vitaminC, 60);
+    assert.equal(piecesEntry.micronutrients?.iron, 4);
 
     const weighed = await resolveFood('200 g paneer', ctx);
     assert.equal(weighed.selected?.calories, 600);
     assert.equal(weighed.selected?.consumedGrams, 200);
     assert.equal(weighed.confidence, 'estimated');
+    assert.equal(weighed.selected?.values.vitaminC, 60);
   });
 });
 
@@ -665,6 +682,46 @@ await check('entry: persisted provenance includes source, dates, basis, values a
   assert.equal(stored.summary.nutritionPerBasis.calories, 619);
   assert.equal(stored.summary.finalValues.calories, 619);
   assert.match(describeEntrySource(entry), /Test source/);
+});
+
+await check('micronutrients: entry carries scaled values and missing stays absent', async () => {
+  const c = candidate({
+    nutrition: { calories: 100, protein: 2, carbohydrates: 20, fat: 1, vitaminC: 30, iron: 2, potassium: 300 },
+    basis: '100g',
+    serving: { description: '100 g', grams: 100 },
+  });
+  const r = await resolveFood('200 g test food', baseCtx({ providers: [provider('fixture', [c])] }));
+  const entry = createResolvedEntry(r, r.selected!, 'test food', 'lunch', NOW);
+  assert.equal(entry.micronutrients?.vitaminC, 60);
+  assert.equal(entry.micronutrients?.iron, 4);
+  assert.equal(entry.micronutrients?.potassium, 600);
+  assert.equal(entry.micronutrients?.calcium, undefined);
+  const plain = await resolveFood('Test dish', baseCtx({ providers: [provider('fixture', [candidate()])] }));
+  const plainEntry = createResolvedEntry(plain, plain.selected!, 'Test dish', 'lunch', NOW);
+  assert.equal(plainEntry.micronutrients, undefined);
+});
+
+await check('micronutrients: totals only count known values, never missing as zero', () => {
+  const entries = [
+    { micronutrients: { vitaminC: 30, iron: 2 } },
+    { micronutrients: { vitaminC: 20 } },
+    {},
+  ];
+  const { totals, coverage } = sumMicronutrients(entries);
+  assert.equal(totals.vitaminC, 50);
+  assert.equal(coverage.vitaminC, 2);
+  assert.equal(totals.iron, 2);
+  assert.equal(coverage.iron, 1);
+  assert.equal(totals.calcium, undefined);
+  assert.equal(coverage.calcium, undefined);
+  assert.equal(dailyValuePercent('vitaminC', 45), 50);
+  assert.equal(formatMicronutrientAmount(10), '10');
+  assert.equal(formatMicronutrientAmount(10.25), '10.3');
+  assert.equal(formatMicronutrientAmount(0.004), '0.004');
+  assert.equal(formatMicronutrientAmount(0), '0');
+  assert.deepEqual(extractMicronutrients({ vitaminC: 0, iron: undefined, zinc: -1 }), { vitaminC: 0 });
+  assert.deepEqual(normalizeMicronutrients({ vitaminC: 12, bogus: 4 }), { vitaminC: 12 });
+  assert.equal(normalizeMicronutrients({ bogus: 4 }), undefined);
 });
 
 console.log(`\n${passed} checks passed`);

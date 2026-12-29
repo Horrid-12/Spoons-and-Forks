@@ -1,4 +1,5 @@
 import type { NutritionValues, NutritionBasis } from './barcode';
+import { MICRONUTRIENT_KEYS } from './micronutrients';
 
 /**
  * Scale source nutrition values to what was consumed.
@@ -17,7 +18,7 @@ export function scaleNutrition(
   }
   const multiplier = basis === 'serving' ? amount : amount / 100;
   const scale = (v?: number) => (v === undefined ? undefined : round1(v * multiplier));
-  return {
+  const scaled: NutritionValues = {
     calories: scale(values.calories),
     protein: scale(values.protein),
     carbohydrates: scale(values.carbohydrates),
@@ -26,6 +27,11 @@ export function scaleNutrition(
     sugars: scale(values.sugars),
     sodium: scale(values.sodium),
   };
+  for (const key of MICRONUTRIENT_KEYS) {
+    if (key === 'sodium') continue;
+    if (values[key] !== undefined) scaled[key] = scale(values[key]);
+  }
+  return scaled;
 }
 
 /** Grams/ml consumed for `servings` servings, when serving size is numeric. */

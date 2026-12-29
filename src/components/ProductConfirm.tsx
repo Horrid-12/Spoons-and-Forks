@@ -3,6 +3,7 @@ import { Check, RotateCcw } from 'lucide-react';
 import type { FoodEntry, MealType } from '../types';
 import type { BarcodeProduct, NutritionBasis } from '../lib/barcode';
 import { scaleNutrition, servingsForGrams, formatNutrient } from '../lib/nutritionCalc';
+import { extractMicronutrients, formatMicronutrientAmount, MICRONUTRIENT_DEFINITIONS } from '../lib/micronutrients';
 import { MEAL_TYPES } from '../lib/mealType';
 
 interface ProductConfirmProps {
@@ -51,6 +52,7 @@ export const ProductConfirm = ({ product, mealType, onConfirm, onScanAnother }: 
     if (saving) return;
     setSaving(true);
     const description = product.brand ? `${product.brand} ${product.name}` : product.name;
+    const micronutrients = extractMicronutrients(values);
     await onConfirm({
       id: crypto.randomUUID(),
       timestamp: Date.now(),
@@ -60,6 +62,7 @@ export const ProductConfirm = ({ product, mealType, onConfirm, onScanAnother }: 
       carbs: values.carbohydrates ?? 0,
       fat: values.fat ?? 0,
       mealType,
+      ...(Object.keys(micronutrients).length > 0 ? { micronutrients } : {}),
       barcode: product.barcode,
       nutritionSource: product.source,
       nutritionBasis: basis,
@@ -76,6 +79,7 @@ export const ProductConfirm = ({ product, mealType, onConfirm, onScanAnother }: 
     ['Sugars', values.sugars],
     ['Sodium', values.sodium],
   ];
+  const microRows = MICRONUTRIENT_DEFINITIONS.filter(d => d.key !== 'sodium' && values[d.key] !== undefined);
 
   return (
     <div className="w-full space-y-3 overflow-y-auto px-4 py-4" style={{ color: 'var(--onSurface)' }}>
@@ -110,6 +114,21 @@ export const ProductConfirm = ({ product, mealType, onConfirm, onScanAnother }: 
           “—” means the source has no value; it is not logged as a real zero-guess beyond the entry total.
           {product.nutriScore && <> · Nutri-Score {product.nutriScore}</>}
         </p>
+        {microRows.length > 0 && (
+          <details className="mt-2">
+            <summary className="text-[11px] font-bold cursor-pointer" style={{ color: 'var(--accent)' }}>
+              Vitamins &amp; minerals ({microRows.length})
+            </summary>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs mt-1.5">
+              {microRows.map(d => (
+                <div key={d.key} className="flex justify-between tabular-nums">
+                  <span style={{ color: 'var(--onSurfaceVariant)' }}>{d.label}</span>
+                  <span className="font-semibold">{formatMicronutrientAmount(values[d.key] ?? 0)} {d.unit}</span>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
       </div>
 
       {canServing && (

@@ -11,6 +11,7 @@ import { toSyncPayload } from './settingsSync';
 import { deriveDarkPalette, migrateThemeMode, normalizeThemeMode, normalizeThemePreset } from './theme';
 import { normalizeFoodProfile, selectOwnedFoodProfile } from './preferences';
 import { inferMealType, normalizeMealType } from './mealType';
+import { normalizeMicronutrients } from './micronutrients';
 import type { BarcodeProduct } from './barcode';
 import type { CacheRecord, ResolutionCache } from './nutrition/types';
 
@@ -85,6 +86,7 @@ async function migrate(db: Database): Promise<void> {
     ['source_url', 'TEXT'],
     ['resolution_method', 'TEXT'],
     ['evidence_json', 'TEXT'],
+    ['micronutrients_json', 'TEXT'],
   ] as const) {
     try {
       await db.execute(`ALTER TABLE entries ADD COLUMN ${column} ${type}`);
@@ -306,6 +308,7 @@ interface EntryRow {
   source_url?: string | null;
   resolution_method?: string | null;
   evidence_json?: string | null;
+  micronutrients_json?: string | null;
 }
 
 const CONFIDENCE_VALUES = new Set(['verified', 'strong', 'estimated', 'ambiguous']);
@@ -344,6 +347,13 @@ function rowToEntry(r: EntryRow): FoodEntry {
   if (method) entry.resolutionMethod = method;
   const evidence = strOrUndef(r.evidence_json);
   if (evidence) entry.evidenceJson = evidence;
+  const microJson = strOrUndef(r.micronutrients_json);
+  if (microJson) {
+    try {
+      const parsed = normalizeMicronutrients(JSON.parse(microJson));
+      if (parsed) entry.micronutrients = parsed;
+    } catch { /* ignore malformed micronutrient data */ }
+  }
   return entry;
 }
 
@@ -353,7 +363,7 @@ export async function loadEntries(): Promise<FoodEntry[]> {
     const rows = await db.select<EntryRow[]>(
       `SELECT id, timestamp, description, calories, protein, carbs, fat, meal_type,
               barcode, nutrition_source, nutrition_basis, consumed_amount,
-              confidence, source_name, source_url, resolution_method, evidence_json
+              confidence, source_name, source_url, resolution_method, evidence_json, micronutrients_json
        FROM entries ORDER BY timestamp DESC`
     );
     return rows.map(rowToEntry);
@@ -401,13 +411,14 @@ export async function pushLocalToSupabase(): Promise<{ pushed: number; errors: s
       source_url: e.sourceUrl ?? null,
       resolution_method: e.resolutionMethod ?? null,
       evidence_json: e.evidenceJson ?? null,
+      micronutrients_json: e.micronutrients ? JSON.stringify(e.micronutrients) : null,
     }));
-    const withoutMealType = withBarcode.map(({ meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount, confidence, source_name, source_url, resolution_method, evidence_json, ...row }) => row);
+    const withoutMealType = withBarcode.map(({ meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount, confidence, source_name, source_url, resolution_method, evidence_json, micronutrients_json, ...row }) => row);
     const rows = withBarcode;
 
     if (rows.length > 0) {
       let { error } = await supabase.from('entries').upsert(rows, { onConflict: 'id' });
-      if (error && /(meal_type|barcode|nutrition_|consumed_|confidence|source_name|source_url|resolution_method|evidence_json)/.test(error.message)) {
+      if (error && /(meal_type|barcode|nutrition_|consumed_|confidence|source_name|source_url|resolution_method|evidence_json|micronutrients_json)/.test(error.message)) {
         ({ error } = await supabase.from('entries').upsert(withoutMealType, { onConflict: 'id' }));
       }
       if (error) {
@@ -480,10 +491,11 @@ export async function syncToSupabase(entry: FoodEntry, action: 'insert' | 'updat
         source_url: entry.sourceUrl ?? null,
         resolution_method: entry.resolutionMethod ?? null,
         evidence_json: entry.evidenceJson ?? null,
+        micronutrients_json: entry.micronutrients ? JSON.stringify(entry.micronutrients) : null,
       };
       let { error } = await supabase.from('entries').upsert(row, { onConflict: 'id' });
-      if (error && /(meal_type|barcode|nutrition_|consumed_|confidence|source_name|source_url|resolution_method|evidence_json)/.test(error.message)) {
-        const { meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount, confidence, source_name, source_url, resolution_method, evidence_json, ...legacyRow } = row;
+      if (error && /(meal_type|barcode|nutrition_|consumed_|confidence|source_name|source_url|resolution_method|evidence_json|micronutrients_json)/.test(error.message)) {
+        const { meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount, confidence, source_name, source_url, resolution_method, evidence_json, micronutrients_json, ...legacyRow } = row;
         ({ error } = await supabase.from('entries').upsert(legacyRow, { onConflict: 'id' }));
       }
       if (error) console.warn('[sync] Supabase upsert failed:', error.message, error.code);
@@ -497,11 +509,12 @@ export async function insertEntry(e: FoodEntry): Promise<void> {
   await withDbLock(async () => {
     const db = await getDb();
     await db.execute(
-      `INSERT INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type,barcode,nutrition_source,nutrition_basis,consumed_amount,confidence,source_name,source_url,resolution_method,evidence_json)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+      `INSERT INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type,barcode,nutrition_source,nutrition_basis,consumed_amount,confidence,source_name,source_url,resolution_method,evidence_json,micronutrients_json)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
       [e.id, e.timestamp, e.description, e.calories, e.protein, e.carbs, e.fat, e.mealType,
        e.barcode ?? null, e.nutritionSource ?? null, e.nutritionBasis ?? null, e.consumedAmount ?? null,
-       e.confidence ?? null, e.sourceName ?? null, e.sourceUrl ?? null, e.resolutionMethod ?? null, e.evidenceJson ?? null]
+       e.confidence ?? null, e.sourceName ?? null, e.sourceUrl ?? null, e.resolutionMethod ?? null, e.evidenceJson ?? null,
+       e.micronutrients ? JSON.stringify(e.micronutrients) : null]
     );
   });
   await syncToSupabase(e, 'insert');
@@ -540,11 +553,12 @@ export async function updateEntryById(id: string, patch: Partial<FoodEntry>): Pr
       ['sourceUrl', 'source_url'],
       ['resolutionMethod', 'resolution_method'],
       ['evidenceJson', 'evidence_json'],
+      ['micronutrients', 'micronutrients_json'],
     ] as const;
     for (const [key, column] of columns) {
       if (patch[key] !== undefined) {
         fields.push(`${column} = $${i++}`);
-        values.push(patch[key]);
+        values.push(key === 'micronutrients' ? JSON.stringify(patch[key]) : patch[key]);
       }
     }
     if (fields.length === 0) return;
@@ -574,7 +588,7 @@ export async function pullFromSupabase(): Promise<{ pulled: number; deleted: num
       const db = await getDb();
       const localRows = await db.select<EntryRow[]>(
         `SELECT id, timestamp, meal_type, barcode, nutrition_source, nutrition_basis, consumed_amount,
-                confidence, source_name, source_url, resolution_method, evidence_json FROM entries`
+                confidence, source_name, source_url, resolution_method, evidence_json, micronutrients_json FROM entries`
       );
       const localById = new Map(localRows.map(row => [row.id, row]));
       const remoteIds = new Set<string>(remote.map(r => r.id));
@@ -591,9 +605,13 @@ export async function pullFromSupabase(): Promise<{ pulled: number; deleted: num
           local ? Number(local.timestamp) : Number(r.timestamp)
         );
         const timestamp = local ? Number(local.timestamp) : Number(r.timestamp);
+        const remoteMicro = (r as Record<string, unknown>).micronutrients_json;
+        const microJson = typeof remoteMicro === 'string'
+          ? remoteMicro
+          : remoteMicro != null ? JSON.stringify(remoteMicro) : local?.micronutrients_json ?? null;
         const result = await db.execute(
-          `INSERT OR REPLACE INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type,barcode,nutrition_source,nutrition_basis,consumed_amount,confidence,source_name,source_url,resolution_method,evidence_json)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+          `INSERT OR REPLACE INTO entries(id,timestamp,description,calories,protein,carbs,fat,meal_type,barcode,nutrition_source,nutrition_basis,consumed_amount,confidence,source_name,source_url,resolution_method,evidence_json,micronutrients_json)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
           [
             r.id, timestamp, r.description, r.calories, r.protein, r.carbs, r.fat,
             mealType,
@@ -606,6 +624,7 @@ export async function pullFromSupabase(): Promise<{ pulled: number; deleted: num
             (r as Record<string, unknown>).source_url ?? local?.source_url ?? null,
             (r as Record<string, unknown>).resolution_method ?? local?.resolution_method ?? null,
             (r as Record<string, unknown>).evidence_json ?? local?.evidence_json ?? null,
+            microJson,
           ]
         );
         if (result.rowsAffected > 0) pulled++;

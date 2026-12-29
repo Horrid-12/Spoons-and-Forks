@@ -70,7 +70,14 @@ await check('per-serving scaling', () => {
 await check('missing nutrients stay undefined (not zero)', () => {
   const v = scaleNutrition({ calories: 100 }, '100g', 50);
   assert.equal(v.protein, undefined);
+  assert.equal(v.vitaminC, undefined);
   assert.equal(v.calories, 50);
+});
+await check('micronutrients scale with the same serving math', () => {
+  const v = scaleNutrition({ calories: 100, vitaminC: 20, calcium: 120 }, '100g', 50);
+  assert.equal(v.vitaminC, 10);
+  assert.equal(v.calcium, 60);
+  assert.equal(v.vitaminD, undefined);
 });
 await check('negative amount throws', () => assert.throws(() => scaleNutrition({}, '100g', -1)));
 await check('serving/gram conversions', () => {
@@ -122,6 +129,22 @@ await check('no nutriments → all undefined, name fallback', () => {
   const p = normalizeOffProduct({}, '999');
   assert.equal(p.name, 'Unknown product');
   assert.equal(p.nutrition.calories, undefined);
+});
+await check('Open Food Facts nutriments convert from grams to mg/µg', () => {
+  const p = normalizeOffProduct({
+    product_name: 'Fortified drink',
+    nutriments: {
+      'energy-kcal_100g': 45, 'vitamin-c_100g': 0.06, 'vitamin-d_100g': 0.00001,
+      calcium_100g: 0.12, iron_100g: 0.002, 'vitamin-b12_100g': 0.000002, sodium_100g: 0.042,
+    },
+  }, '1');
+  assert.equal(p.nutrition.vitaminC, 60);
+  assert.equal(p.nutrition.vitaminD, 10);
+  assert.equal(p.nutrition.calcium, 120);
+  assert.equal(p.nutrition.iron, 2);
+  assert.equal(p.nutrition.vitaminB12, 2);
+  assert.equal(p.nutrition.sodium, 42);
+  assert.equal(p.nutrition.zinc, undefined);
 });
 
 // --- Lookup: cache + error mapping (fetch stubbed) ---

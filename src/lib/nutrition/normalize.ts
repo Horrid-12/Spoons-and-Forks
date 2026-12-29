@@ -1,4 +1,5 @@
 import type { NutritionBasis, NutritionValues } from '../barcode';
+import { MICRONUTRIENT_KEYS } from '../micronutrients';
 import { round1, scaleNutrition } from '../nutritionCalc';
 import type { PortionUnit, ResolvedNutrition, SourceCandidate, ValidationReport } from './types';
 
@@ -216,27 +217,24 @@ export function buildResolved(
 }
 
 export function sumResolved(parts: ResolvedNutrition[]): { values: NutritionValues; calories: number; protein: number; carbs: number; fat: number } {
-  const total: Required<NutritionValues> = {
-    calories: 0, protein: 0, carbohydrates: 0, fat: 0, fiber: 0, sugars: 0, sodium: 0,
+  const sumOf = (key: keyof NutritionValues): number | undefined => {
+    const present = parts.map(p => p.values[key]).filter((v): v is number => typeof v === 'number');
+    return present.length > 0 ? round1(present.reduce((a, b) => a + b, 0)) : undefined;
   };
-  for (const part of parts) {
-    total.calories += part.values.calories ?? 0;
-    total.protein += part.values.protein ?? 0;
-    total.carbohydrates += part.values.carbohydrates ?? 0;
-    total.fat += part.values.fat ?? 0;
-    total.fiber += part.values.fiber ?? 0;
-    total.sugars += part.values.sugars ?? 0;
-    total.sodium += part.values.sodium ?? 0;
+  const values: NutritionValues = {};
+  for (const key of [
+    'calories', 'protein', 'carbohydrates', 'fat', 'fiber', 'sugars',
+    ...MICRONUTRIENT_KEYS,
+  ] as (keyof NutritionValues)[]) {
+    const total = sumOf(key);
+    if (total !== undefined) values[key] = total;
   }
   return {
-    values: {
-      calories: round1(total.calories), protein: round1(total.protein), carbohydrates: round1(total.carbohydrates),
-      fat: round1(total.fat), fiber: round1(total.fiber), sugars: round1(total.sugars), sodium: round1(total.sodium),
-    },
-    calories: Math.round(total.calories),
-    protein: Math.round(total.protein),
-    carbs: Math.round(total.carbohydrates),
-    fat: Math.round(total.fat),
+    values,
+    calories: Math.round(values.calories ?? 0),
+    protein: Math.round(values.protein ?? 0),
+    carbs: Math.round(values.carbohydrates ?? 0),
+    fat: Math.round(values.fat ?? 0),
   };
 }
 

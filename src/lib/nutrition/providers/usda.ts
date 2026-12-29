@@ -58,13 +58,18 @@ export class UsdaProxyError extends Error {
 const NUTRIENT_KEYS: [string, keyof NutritionValues][] = [
   ['208', 'calories'], ['203', 'protein'], ['205', 'carbohydrates'], ['204', 'fat'],
   ['291', 'fiber'], ['269', 'sugars'], ['307', 'sodium'],
+  ['320', 'vitaminA'], ['401', 'vitaminC'], ['328', 'vitaminD'], ['323', 'vitaminE'], ['430', 'vitaminK'],
+  ['404', 'thiamin'], ['405', 'riboflavin'], ['406', 'niacin'], ['415', 'vitaminB6'],
+  ['435', 'folate'], ['417', 'folate'], ['418', 'vitaminB12'],
+  ['301', 'calcium'], ['303', 'iron'], ['304', 'magnesium'], ['305', 'phosphorus'], ['306', 'potassium'],
+  ['309', 'zinc'], ['312', 'copper'], ['315', 'manganese'], ['317', 'selenium'],
 ];
 
 function mapNutrients(food: UsdaFood): NutritionValues {
   const out: NutritionValues = {};
   for (const n of food.foodNutrients ?? []) {
     const key = NUTRIENT_KEYS.find(([num]) => num === n.nutrientNumber)?.[1];
-    if (!key) continue;
+    if (!key || out[key] !== undefined) continue;
     const value = typeof n.value === 'number' && Number.isFinite(n.value) && n.value >= 0 ? n.value : undefined;
     if (value === undefined) continue;
     if (n.nutrientNumber === '208' && n.unitName && n.unitName.toUpperCase() === 'KJ') out.calories = Math.round((value / 4.184) * 10) / 10;

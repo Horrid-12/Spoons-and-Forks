@@ -1,4 +1,5 @@
 import type { PersonalFoodProfile } from './lib/preferences';
+import type { Micronutrients } from './lib/micronutrients';
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 
@@ -11,6 +12,8 @@ export interface FoodEntry {
   carbs: number;
   fat: number;
   mealType: MealType;
+  /** Known micronutrient values for the consumed amount; absent means unknown, not zero. */
+  micronutrients?: Micronutrients;
   // Barcode provenance (absent on pre-barcode entries).
   barcode?: string;
   nutritionSource?: 'openfoodfacts' | 'manual';

@@ -1,4 +1,5 @@
 import type { NutritionValues } from '../barcode';
+import { scaleNutrition } from '../nutritionCalc';
 import { cacheKey, expiresAtFor } from './cache';
 import { identifyFood } from './identify';
 import { buildResolved, consumedAmountFor, sumResolved } from './normalize';
@@ -440,15 +441,7 @@ export function resolutionChoices(resolution: NutritionResolution): ResolvedNutr
 }
 
 function scaleValues(values: NutritionValues, factor: number): NutritionValues {
-  return {
-    calories: values.calories !== undefined ? Math.round(values.calories * factor * 10) / 10 : undefined,
-    protein: values.protein !== undefined ? Math.round(values.protein * factor * 10) / 10 : undefined,
-    carbohydrates: values.carbohydrates !== undefined ? Math.round(values.carbohydrates * factor * 10) / 10 : undefined,
-    fat: values.fat !== undefined ? Math.round(values.fat * factor * 10) / 10 : undefined,
-    fiber: values.fiber !== undefined ? Math.round(values.fiber * factor * 10) / 10 : undefined,
-    sugars: values.sugars !== undefined ? Math.round(values.sugars * factor * 10) / 10 : undefined,
-    sodium: values.sodium !== undefined ? Math.round(values.sodium * factor * 10) / 10 : undefined,
-  };
+  return scaleNutrition(values, 'serving', factor);
 }
 
 /** Re-scale a resolved item when the user adjusts the quantity in the confirmation UI. */

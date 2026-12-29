@@ -1,4 +1,5 @@
 import type { AiProvider } from '../types';
+import { MICRONUTRIENT_KEYS, type Micronutrients } from './micronutrients';
 
 const GEMINI_API_URL_BASE = 'https://generativelanguage.googleapis.com/v1/models';
 const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
@@ -114,18 +115,22 @@ export interface ParsedFoodItem {
   protein: number;
   carbs: number;
   fat: number;
+  micronutrients?: Micronutrients;
 }
 
-interface MacroItemResponse {
+type MicroFields = Partial<Record<(typeof MICRONUTRIENT_KEYS)[number], number>>;
+
+interface MacroItemResponse extends MicroFields {
   name?: string;
   edible?: boolean;
   calories?: number;
   protein?: number;
   carbs?: number;
   fat?: number;
+  micronutrients?: Record<string, unknown>;
 }
 
-interface MacroResponse {
+interface MacroResponse extends MicroFields {
   edible?: boolean;
   items?: MacroItemResponse[];
   calories?: number;
@@ -165,12 +170,17 @@ Step 3: This input is exactly one food item.
 - Do not merge it with anything else, even if the text contains "and".
 - Do not return an "items" array or a list; one short flat object only.
 
+Step 4: Estimate the vitamins and minerals for the same serving using typical food-composition values.
+
+- Give realistic per-serving amounts for the total quantity named, in the units listed below.
+- Use 0 only when a food genuinely has none or a negligible amount. Do not omit any field.
+
 User input: "${text}"
 
 Respond with ONLY a raw JSON object in this exact shape, no markdown, no prose, no code fences:
-{"edible": <true|false>, "calories": <number>, "protein": <number>, "carbs": <number>, "fat": <number>}
+{"edible": <true|false>, "calories": <number>, "protein": <number>, "carbs": <number>, "fat": <number>, "vitaminA": <number>, "vitaminC": <number>, "vitaminD": <number>, "vitaminE": <number>, "vitaminK": <number>, "thiamin": <number>, "riboflavin": <number>, "niacin": <number>, "vitaminB6": <number>, "folate": <number>, "vitaminB12": <number>, "calcium": <number>, "iron": <number>, "magnesium": <number>, "phosphorus": <number>, "potassium": <number>, "sodium": <number>, "zinc": <number>, "copper": <number>, "manganese": <number>, "selenium": <number>}
 
-Set "edible" to false and all macro fields to 0 for non-food input. All five fields are required. Values are: calories in kcal, protein/carbs/fat in grams.`;
+Set "edible" to false and all fields to 0 for non-food input. All fields are required. Units: calories kcal; protein/carbs/fat g; vitaminA µg RAE; vitaminC mg; vitaminD µg; vitaminE mg; vitaminK µg; thiamin mg; riboflavin mg; niacin mg; vitaminB6 mg; folate µg DFE; vitaminB12 µg; calcium mg; iron mg; magnesium mg; phosphorus mg; potassium mg; sodium mg; zinc mg; copper mg; manganese mg; selenium µg.`;
 
 interface AiTarget {
   provider: AiProvider;
@@ -199,7 +209,7 @@ const requestText = async ({ provider, model, apiKey }: AiTarget, prompt: string
           temperature: 0,
           // GPT-OSS spends tokens on hidden reasoning first; leave enough room
           // for the JSON answer so the content field is never empty.
-          max_completion_tokens: model.includes('gpt-oss') ? 800 : 600,
+          max_completion_tokens: model.includes('gpt-oss') ? 1600 : 1000,
           ...(model.includes('gpt-oss') ? { reasoning_effort: 'low' } : {}),
         }),
         signal: controller.signal,
@@ -280,8 +290,28 @@ const salvageTruncatedResponse = (text: string): MacroResponse | null => {
       found = true;
     }
   }
+  for (const key of MICRONUTRIENT_KEYS) {
+    const value = numberFor(key);
+    if (value !== undefined && value >= 0) result[key] = value;
+  }
   if (edible === false) return { edible: false };
   return found ? result : null;
+};
+
+/** Read micronutrients from either the flat response or a nested object. */
+const parseEstimatedMicronutrients = (item: MacroItemResponse): Micronutrients | undefined => {
+  const source = item.micronutrients && typeof item.micronutrients === 'object' && !Array.isArray(item.micronutrients)
+    ? item.micronutrients
+    : item as Record<string, unknown>;
+  const out: Micronutrients = {};
+  for (const key of MICRONUTRIENT_KEYS) {
+    const raw = source[key];
+    const value = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
+    if (Number.isFinite(value) && value >= 0 && value < 1_000_000) {
+      out[key] = Math.round(value * 1000) / 1000;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 };
 
 const parseMacroResponse = (
@@ -318,12 +348,14 @@ const parseMacroResponse = (
     if (item.edible === false) {
       throw new Error(`"${item.name || userInput}" is not an edible item. Only food, drinks, and supplements can be logged.`);
     }
+    const micronutrients = parseEstimatedMicronutrients(item);
     return {
       description: String(item.name || fallbackNames[index] || userInput).trim(),
       calories: Math.max(0, Math.round(Number(item.calories) || 0)),
       protein: Math.max(0, Math.round(Number(item.protein) || 0)),
       carbs: Math.max(0, Math.round(Number(item.carbs) || 0)),
       fat: Math.max(0, Math.round(Number(item.fat) || 0)),
+      ...(micronutrients ? { micronutrients } : {}),
     };
   });
 };
