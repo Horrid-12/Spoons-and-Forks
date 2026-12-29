@@ -17,6 +17,7 @@ import {
 import { normalizeAiSettings, parseFoodWithAI } from './lib/ai';
 import { mergeRemoteSettings } from './lib/settingsSync';
 import { planLegacySplits } from './lib/legacySplit';
+import { inferMealType } from './lib/mealType';
 import { supabase } from './lib/supabaseClient';
 import { isAndroid } from './lib/platform';
 import { listenForOAuthRedirect } from './lib/oauth';
@@ -54,6 +55,7 @@ function App() {
   settingsRef.current = settings;
   const legacySplitRunning = useRef(false);
   const micronutrientBackfillRunning = useRef(false);
+  const staleSnackRepairRunning = useRef(false);
 
   const mergeSettings = useCallback((remote: typeof settings) => {
     const cur = settingsRef.current;
@@ -111,6 +113,29 @@ function App() {
       }
     })();
   }, [syncReady, settings, settingsLoading, logLoading, entries, reload]);
+
+  // One-time repair for today's entries that inherited the old stale "snack"
+  // default from a LogInput left open since the afternoon. V2 also catches
+  // entries logged while an older bundle was still mounted after V1 ran.
+  useEffect(() => {
+    if (!syncReady || settingsLoading || logLoading || !settings || staleSnackRepairRunning.current) return;
+    staleSnackRepairRunning.current = true;
+    (async () => {
+      try {
+        if (await getMigrationFlag('staleSnackMealRepairV2Done')) return;
+        for (const entry of todaysEntries) {
+          if (entry.mealType !== 'snack') continue;
+          const inferred = inferMealType(entry.timestamp);
+          if (inferred !== 'snack') await updateEntry(entry.id, { mealType: inferred });
+        }
+        await setMigrationFlag('staleSnackMealRepairV2Done');
+      } catch (error) {
+        console.warn('[meal-type] repair skipped:', error);
+      } finally {
+        staleSnackRepairRunning.current = false;
+      }
+    })();
+  }, [syncReady, settingsLoading, logLoading, settings, todaysEntries, updateEntry]);
 
   // One-time estimate for today's older entries that predate micronutrient tracking.
   useEffect(() => {

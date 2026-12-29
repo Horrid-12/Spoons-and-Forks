@@ -84,7 +84,8 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
   };
 
   const confirmNow = () => {
-    if (scaled) {
+    if (chosen) {
+      if (!scaled) { setError('Enter a quantity greater than zero.'); return; }
       onConfirm(createResolvedEntry(current, scaled, description.trim() || scaled.foodName, meal));
       return;
     }
@@ -197,7 +198,7 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
             </div>
           )}
 
-          {scaled ? (
+          {chosen ? (
             <>
               <div className="flex items-end gap-2">
                 <div>
@@ -207,8 +208,11 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
                   <input id="confirm-qty" type="number" inputMode="decimal" min="0" step="any" value={quantity}
                     onChange={ev => setQuantity(ev.target.value)} className="w-28 px-2.5 py-2 rounded-lg text-sm tabular-nums outline-none mt-1" style={inputStyle} />
                 </div>
-                <p className="text-[11px] flex-1 leading-snug" style={{ color: 'var(--onSurfaceVariant)' }}>{scaled.servingDescription}</p>
+                <p className="text-[11px] flex-1 leading-snug" style={{ color: scaled ? 'var(--onSurfaceVariant)' : 'var(--error)' }}>
+                  {scaled ? scaled.servingDescription : 'Enter a quantity greater than 0.'}
+                </p>
               </div>
+              {scaled && (<>
               <div className="grid grid-cols-4 gap-2 text-center">
                 {([
                   [`${scaled.calories} kcal`, 'Calories'], [`${formatNutrient(scaled.protein)} g`, 'Protein'],
@@ -254,6 +258,7 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
                 {e?.aiAssisted && <p style={{ color: 'var(--citrus)' }}>Values extracted by AI web research; verify at the cited source.</p>}
                 {current.warnings.slice(0, 4).map(w => <p key={w} style={{ color: 'var(--error)' }}>· {w}</p>)}
               </div>
+              </>)}
             </>
           ) : (
             <div className="space-y-2">

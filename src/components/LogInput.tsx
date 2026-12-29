@@ -30,7 +30,10 @@ interface PendingResolution {
 
 export const LogInput = ({ onLog, ai, onProfileChange }: LogInputProps) => {
   const [text, setText] = useState('');
-  const [mealType, setMealType] = useState<MealType>(() => inferMealType(Date.now()));
+  // Only an explicit click pins the meal; otherwise derive it at submit time so
+  // a tab left open from the afternoon does not keep logging everything as a snack.
+  const [mealOverride, setMealOverride] = useState<MealType | null>(null);
+  const mealType = mealOverride ?? inferMealType(Date.now());
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [barcodeTab, setBarcodeTab] = useState<BarcodeTab | null>(null);
@@ -55,6 +58,7 @@ export const LogInput = ({ onLog, ai, onProfileChange }: LogInputProps) => {
       const segments = splitMealItems(text);
       if (segments.length === 0) throw new Error('Nothing to log.');
       const timestamp = Date.now();
+      const entryMealType = mealOverride ?? inferMealType(timestamp);
       const settled = await Promise.allSettled(segments.map(segment => resolveFood(segment, ctx)));
       const entries: FoodEntry[] = [];
       const needsConfirm: PendingResolution[] = [];
@@ -66,7 +70,7 @@ export const LogInput = ({ onLog, ai, onProfileChange }: LogInputProps) => {
         }
         const resolution = result.value;
         if (!resolution.requiresConfirmation && resolution.selected) {
-          entries.push(createResolvedEntry(resolution, resolution.selected, resolution.identification.original, mealType, timestamp));
+          entries.push(createResolvedEntry(resolution, resolution.selected, resolution.identification.original, entryMealType, timestamp));
         } else {
           needsConfirm.push({ resolution, timestamp });
         }
@@ -102,7 +106,7 @@ export const LogInput = ({ onLog, ai, onProfileChange }: LogInputProps) => {
         {MEAL_TYPES.map(option => {
           const active = mealType === option.value;
           return (
-            <button key={option.value} type="button" onClick={() => setMealType(option.value)} disabled={isLoading} aria-pressed={active}
+            <button key={option.value} type="button" onClick={() => setMealOverride(option.value)} disabled={isLoading} aria-pressed={active}
               className="px-2.5 py-1 text-[10px] uppercase tracking-wider font-bold rounded-md disabled:opacity-50"
               style={{
                 background: active ? 'var(--primary)' : 'transparent',
@@ -139,7 +143,7 @@ export const LogInput = ({ onLog, ai, onProfileChange }: LogInputProps) => {
         <NutritionConfirm
           key={`${current.timestamp}-${current.resolution.identification.original}`}
           resolution={current.resolution}
-          mealType={mealType}
+          mealType={mealOverride ?? inferMealType(current.timestamp)}
           hasAi={hasAi}
           preferences={ai.foodProfile}
           onUpdatePreferences={onProfileChange}

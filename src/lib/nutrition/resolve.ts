@@ -229,7 +229,9 @@ export async function resolveFood(input: string, ctx: ResolveContext = {}, depth
   };
 
   // A personalized resolved result must not be replayed for another profile.
-  if (ctx.cache && depth === 0 && !hasActivePreferences(profile)) {
+  // Component lookups inside a personalized recipe have no profile attached,
+  // so they may use the shared cache and stay consistent between lookups.
+  if (ctx.cache && !hasActivePreferences(profile)) {
     const hit = await ctx.cache.get(key).catch(() => null);
     if (hit && hit.expiresAt > startMs) {
       return attachRestrictions({ ...hit.resolution, cached: true, lookupMs: clock() - startMs });
@@ -428,7 +430,7 @@ export async function resolveFood(input: string, ctx: ResolveContext = {}, depth
   };
 
   const finalResolution = attachRestrictions(resolution);
-  if (depth === 0 && !hasActivePreferences(profile)) await storeCache(ctx, key, finalResolution, now);
+  if (!hasActivePreferences(profile)) await storeCache(ctx, key, finalResolution, now);
   return finalResolution;
 }
 

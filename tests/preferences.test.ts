@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { resolveFood } from '../src/lib/nutrition/resolve';
+import { rescaleResolved, resolveFood } from '../src/lib/nutrition/resolve';
+import { createMemoryCache } from '../src/lib/nutrition/cache';
 import type { NutritionProvider, ResolveContext, SourceCandidate } from '../src/lib/nutrition/types';
 import {
   DEFAULT_FOOD_PROFILE, normalizeFoodProfile, recordCorrection, saveUsualPreparation,
@@ -125,6 +126,58 @@ await check('preferences: saved definition is the source for a named preference 
   // A brand/entity qualifier must not silently use the generic Coffee alias.
   const branded = await resolveFood("McDonald's Coffee", ctxFor(filterCoffee, [provider]));
   assert.equal(branded.personalized, undefined);
+});
+
+await check('preferences: fallback preparation scales with the requested amount', async () => {
+  const filterCoffee = profile({
+    definitions: [{
+      id: 'filter-coffee', name: 'Filter Coffee', aliases: ['Coffee'], preparation: 'Latte',
+      servingDescription: '1 cup', notes: '', updatedAt: 1, ingredients: [],
+    }],
+  });
+  const provider = lookupProvider(name => [{
+    id: name, sourceName: 'Reference', sourceType: 'official', retrievedAt: NOW,
+    matchedFood: name, nutrition: { calories: 120, protein: 6, carbohydrates: 12, fat: 4 },
+    basis: 'serving', serving: { description: '1 cup', ml: 240 }, exactness: 'exact',
+  }]);
+  const half = await resolveFood('0.5 cup Filter Coffee', ctxFor(filterCoffee, [provider]));
+  assert.equal(half.selected?.quantity, 0.5);
+  assert.equal(half.selected?.calories, 60);
+  assert.equal(half.selected?.protein, 3);
+  assert.equal(rescaleResolved(half.selected!, 1)?.calories, 120);
+
+  const doubled = await resolveFood('2 Coffee', ctxFor(filterCoffee, [provider]));
+  assert.equal(doubled.selected?.quantity, 2);
+  assert.equal(doubled.selected?.calories, 240);
+});
+
+await check('preferences: recipe component lookups reuse the shared cache', async () => {
+  const filterCoffee = profile({
+    definitions: [{
+      id: 'filter-coffee', name: 'Filter Coffee', aliases: ['Coffee'], preparation: 'Latte',
+      servingDescription: '1 cup', notes: '', updatedAt: 1, ingredients: [],
+    }],
+  });
+  let calls = 0;
+  const provider: NutritionProvider = {
+    id: 'drifting', sourceType: 'official', supports: () => true,
+    async lookup(name) {
+      calls++;
+      return [{
+        id: name.foodName, sourceName: 'Reference', sourceType: 'official', retrievedAt: NOW,
+        matchedFood: name.foodName,
+        nutrition: { calories: calls === 1 ? 120 : 150, protein: 6, carbohydrates: 12, fat: 4 },
+        basis: 'serving', serving: { description: '1 cup', ml: 240 }, exactness: 'exact',
+      }];
+    },
+  };
+  const cache = createMemoryCache();
+  const ctx = { ...ctxFor(filterCoffee, [provider]), cache };
+  const first = await resolveFood('Coffee', ctx);
+  const second = await resolveFood('Coffee', ctx);
+  assert.equal(calls, 1);
+  assert.equal(first.selected?.calories, 120);
+  assert.equal(second.selected?.calories, 120);
 });
 
 await check('preferences: explicit black coffee overrides latte default', async () => {

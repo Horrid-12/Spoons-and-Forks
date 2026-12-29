@@ -306,9 +306,10 @@ export function matchPersonalPreference(profile: PersonalFoodProfile | undefined
   const fallback = definition.preparation.trim();
   if (!fallback) return null;
   warnings.push(`Using your saved ${definition.name} preparation: ${fallback}`);
+  const scaledQuery = scale === 1 ? fallback : `${Math.round(scale * 1000) / 1000} ${fallback}`;
   return {
     definition,
-    queries: [{ query: fallback, ingredientName: definition.name, missingQuantity: false, estimatedQuery: true }],
+    queries: [{ query: scaledQuery, ingredientName: definition.name, missingQuantity: false, estimatedQuery: true }],
     conflicts,
     warnings,
     requiresConfirmation,
