@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Send, Loader2, AlertCircle, ScanBarcode } from 'lucide-react';
-import { FoodEntry, type MealType } from '../types';
+import { ConfirmationMode, FoodEntry, type MealType } from '../types';
 import { splitMealItems, type StoredAiSettings } from '../lib/ai';
 import { inferMealType, MEAL_TYPES } from '../lib/mealType';
 import { resolveFood } from '../lib/nutrition/resolve';
@@ -13,7 +13,7 @@ import type { PersonalFoodProfile } from '../lib/preferences';
 
 interface LogInputProps {
   onLog: (entry: FoodEntry) => void | Promise<void>;
-  ai: StoredAiSettings & { foodProfile?: PersonalFoodProfile };
+  ai: StoredAiSettings & { foodProfile?: PersonalFoodProfile; confirmationMode?: ConfirmationMode };
   onProfileChange?: (profile: PersonalFoodProfile) => void;
 }
 
@@ -69,7 +69,14 @@ export const LogInput = ({ onLog, ai, onProfileChange }: LogInputProps) => {
           return;
         }
         const resolution = result.value;
-        if (!resolution.requiresConfirmation && resolution.selected) {
+        const mode = ai.confirmationMode ?? 'smart';
+        const needsReview =
+          !resolution.selected ||
+          resolution.unresolved ||
+          (resolution.restrictionConflicts?.length ?? 0) > 0 ||
+          mode === 'always' ||
+          (mode === 'auto_estimates' ? resolution.confidence === 'ambiguous' : resolution.requiresConfirmation);
+        if (!needsReview && resolution.selected) {
           entries.push(createResolvedEntry(resolution, resolution.selected, resolution.identification.original, entryMealType, timestamp));
         } else {
           needsConfirm.push({ resolution, timestamp });

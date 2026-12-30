@@ -4,7 +4,7 @@ import { LogInput } from './components/LogInput';
 import { MacroDashboard } from './components/MacroDashboard';
 import { MicronutrientPanel } from './components/MicronutrientPanel';
 import { TodaysLog } from './components/TodaysLog';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsView } from './components/settings/SettingsView';
 import { HistoryModal } from './components/HistoryModal';
 import { AuthModal } from './components/AuthModal';
 import { useSettings } from './hooks/useSettings';
@@ -28,16 +28,16 @@ import { StatsSummary } from './components/StatsSummary';
 import { StatisticsView } from './components/StatisticsView';
 import { AndroidPreview } from './components/AndroidPreview';
 import { DEFAULT_SETTINGS } from './lib/defaults';
-import { getThemeVars, resolveThemeMode, type ThemePreview } from './lib/theme';
+import { getThemeVars, resolveThemeMode } from './lib/theme';
 
 function App() {
   const { settings, setSettings, replaceSettings, loading: settingsLoading } = useSettings();
   const { entries, todaysEntries, addEntry, deleteEntry, updateEntry, reload, loading: logLoading } =
     useFoodLog(settings?.dayStartHour ?? DEFAULT_SETTINGS.dayStartHour);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
-  const [view, setView] = useState<'dashboard' | 'statistics'>('dashboard');
+  const [view, setView] = useState<'dashboard' | 'statistics' | 'settings'>('dashboard');
+  const [previewSettings, setPreviewSettings] = useState<typeof settings | null>(null);
   const [imported, setImported] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -166,11 +166,13 @@ function App() {
     })();
   }, [syncReady, settings, settingsLoading, logLoading, todaysEntries, updateEntry]);
 
+  const activeThemeSettings = previewSettings ?? settings;
+
   useEffect(() => {
-    if (!settings) return;
-    if (isAndroid() && settings.useSystemTheme) {
+    if (!activeThemeSettings) return;
+    if (isAndroid() && activeThemeSettings.useSystemTheme) {
       let cancelled = false;
-      const mode = resolveThemeMode(settings.themeMode);
+      const mode = resolveThemeMode(activeThemeSettings.themeMode);
       import('tauri-plugin-m3').then(({ M3 }) => {
         if (cancelled) return;
         return M3.applyColors(mode).then(() => {
@@ -186,7 +188,7 @@ function App() {
     } else {
       setM3Ready(true);
     }
-  }, [settings, systemPrefersDark]);
+  }, [activeThemeSettings, systemPrefersDark]);
 
   useEffect(() => {
     import('@tauri-apps/plugin-updater').then(({ check }) => {
@@ -334,10 +336,10 @@ function App() {
   }, [reload]);
 
   useEffect(() => {
-    if (!settings || (isAndroid() && settings.useSystemTheme)) return;
-    const vars = getThemeVars(settings);
+    if (!activeThemeSettings || (isAndroid() && activeThemeSettings.useSystemTheme)) return;
+    const vars = getThemeVars(activeThemeSettings);
     const root = document.documentElement;
-    const mode = resolveThemeMode(settings.themeMode);
+    const mode = resolveThemeMode(activeThemeSettings.themeMode);
     root.dataset.theme = mode;
     root.style.colorScheme = mode;
     document.body.style.backgroundColor = vars['--bg'];
@@ -348,11 +350,7 @@ function App() {
       document.body.style.backgroundColor = '';
       document.body.style.color = '';
     };
-  }, [settings?.themeMode, settings?.themePreset, settings?.bgColor, settings?.cardColor, settings?.fontColor, settings?.accentColor, settings?.useSystemTheme, systemPrefersDark]);
-
-  const previewTheme = useCallback((patch: ThemePreview) => {
-    setSettings(prev => prev ? { ...prev, ...patch } : prev);
-  }, [setSettings]);
+  }, [activeThemeSettings?.themeMode, activeThemeSettings?.themePreset, activeThemeSettings?.bgColor, activeThemeSettings?.cardColor, activeThemeSettings?.fontColor, activeThemeSettings?.darkBgColor, activeThemeSettings?.darkCardColor, activeThemeSettings?.darkFontColor, activeThemeSettings?.darkAccentColor, activeThemeSettings?.accentColor, activeThemeSettings?.useSystemTheme, systemPrefersDark]);
 
   const updateFoodProfile = useCallback((foodProfile: typeof DEFAULT_SETTINGS.foodProfile) => {
     setSettings(prev => prev ? { ...prev, foodProfile } : prev);
@@ -366,8 +364,8 @@ function App() {
     );
   }
 
-  const useM3 = isAndroid() && settings.useSystemTheme;
-  const containerStyle = (useM3 ? {} : getThemeVars(settings)) as CSSProperties;
+  const useM3 = isAndroid() && activeThemeSettings!.useSystemTheme;
+  const containerStyle = (useM3 ? {} : getThemeVars(activeThemeSettings!)) as CSSProperties;
 
   if (!user) {
     return (
@@ -379,10 +377,24 @@ function App() {
 
   return (
     <div style={{ ...containerStyle, backgroundColor: useM3 ? 'var(--background)' : 'var(--bg, var(--background))', color: useM3 ? 'var(--onBackground)' : 'var(--font, var(--onBackground))', fontFamily: "'Epilogue', sans-serif" }} className="coastal-app min-h-screen">
+      {view === 'settings' ? (
+        <SettingsView
+          settings={settings}
+          onSave={setSettings}
+          onBack={() => { setPreviewSettings(null); setView('dashboard'); }}
+          onPreviewTheme={setPreviewSettings}
+          syncStatus={syncStatus}
+          syncError={syncError}
+          user={user}
+          onSync={handleRefresh}
+          onAuthChange={handleAuthChange}
+          onOpenAuth={() => { setPreviewSettings(null); setIsAuthOpen(true); }}
+        />
+      ) : (
       <div className={`max-w-6xl mx-auto w-full px-4 sm:px-6 pt-6 sm:pt-4 pb-24 md:pb-8 flex min-h-screen flex-col`}>
         <PullToRefresh onRefresh={handleRefresh}>
         <Header
-          onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenSettings={() => setView('settings')}
           onOpenHistory={() => setIsHistoryOpen(true)}
           onOpenAuth={() => setIsAuthOpen(true)}
           onUpdate={handleUpdate}
@@ -433,7 +445,12 @@ function App() {
               />
               <MacroDashboard entries={todaysEntries} targets={settings.targets} />
             </section>
-            <MicronutrientPanel entries={todaysEntries} />
+            <MicronutrientPanel
+              entries={todaysEntries}
+              targets={settings.micronutrientTargets}
+              pinned={settings.micronutrientPinned}
+              disabled={settings.micronutrientDisabled}
+            />
             <StatsSummary
               entries={entries}
               targets={settings.targets}
@@ -461,20 +478,7 @@ function App() {
         </footer>
         </PullToRefresh>
       </div>
-
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        settings={settings}
-        onSave={setSettings}
-        syncStatus={syncStatus}
-        syncError={syncError}
-        user={user}
-        onSync={handleRefresh}
-        onAuthChange={handleAuthChange}
-        onOpenAuth={() => { setIsSettingsOpen(false); setIsAuthOpen(true); }}
-        onThemeChange={previewTheme}
-      />
+      )}
 
       <HistoryModal
         isOpen={isHistoryOpen}

@@ -1,5 +1,5 @@
 import Database from '@tauri-apps/plugin-sql';
-import type { FoodEntry, Settings, MacroTargets } from '../types';
+import type { FoodEntry, Settings, MacroTargets, ConfirmationMode } from '../types';
 import { supabase } from './supabaseClient';
 import {
   normalizeAiSettings,
@@ -11,7 +11,12 @@ import { toSyncPayload } from './settingsSync';
 import { deriveDarkPalette, migrateThemeMode, normalizeThemeMode, normalizeThemePreset } from './theme';
 import { normalizeFoodProfile, selectOwnedFoodProfile } from './preferences';
 import { inferMealType, normalizeMealType } from './mealType';
-import { normalizeMicronutrients } from './micronutrients';
+import {
+  DEFAULT_PINNED_MICRONUTRIENTS,
+  normalizeMicronutrientKeyList,
+  normalizeMicronutrientTargets,
+  normalizeMicronutrients,
+} from './micronutrients';
 import type { BarcodeProduct } from './barcode';
 import type { CacheRecord, ResolutionCache } from './nutrition/types';
 
@@ -140,6 +145,10 @@ async function activeOwnerId(): Promise<string> {
 
 const SETTINGS_DEFAULTS: Settings = DEFAULT_SETTINGS;
 
+function normalizeConfirmationMode(value: unknown): ConfirmationMode {
+  return value === 'always' || value === 'auto_estimates' ? value : 'smart';
+}
+
 const LEGACY_PALETTE = {
   accentColor: '#5865F2',
   bgColor: '#202225',
@@ -196,6 +205,12 @@ export async function loadSettings(ownerOverride?: string): Promise<Settings> {
       // Earlier coastal builds used parchment; the paper is now white.
       ...(obj.bgColor === '#F5F0E5' ? { bgColor: '#FFFFFF' } : {}),
       targets: { ...SETTINGS_DEFAULTS.targets, ...(obj.targets as Partial<MacroTargets> | undefined) },
+      confirmationMode: normalizeConfirmationMode(obj.confirmationMode),
+      micronutrientTargets: normalizeMicronutrientTargets(obj.micronutrientTargets),
+      micronutrientPinned: obj.micronutrientPinned === undefined
+        ? [...DEFAULT_PINNED_MICRONUTRIENTS]
+        : normalizeMicronutrientKeyList(obj.micronutrientPinned),
+      micronutrientDisabled: normalizeMicronutrientKeyList(obj.micronutrientDisabled),
       ...normalizeAiSettings(obj as Partial<Settings>),
     } as Settings;
 
@@ -236,6 +251,12 @@ async function saveSettingsRaw(db: Database, s: Settings): Promise<void> {
     ['geminiApiKey', s.geminiApiKey],
     ['geminiModel', normalizeGeminiModel(s.geminiModel)],
     ['targets', s.targets],
+    ['confirmationMode', normalizeConfirmationMode(s.confirmationMode)],
+    ['micronutrientTargets', normalizeMicronutrientTargets(s.micronutrientTargets)],
+    ['micronutrientPinned', s.micronutrientPinned === undefined
+      ? [...DEFAULT_PINNED_MICRONUTRIENTS]
+      : normalizeMicronutrientKeyList(s.micronutrientPinned)],
+    ['micronutrientDisabled', normalizeMicronutrientKeyList(s.micronutrientDisabled)],
     ['useSystemTheme', s.useSystemTheme],
     ['themeMode', normalizeThemeMode(s.themeMode)],
     ['darkAccentColor', s.darkAccentColor],
@@ -724,6 +745,12 @@ export async function pullSettingsFromSupabase(): Promise<Settings | null> {
       darkBgColor: remoteSettings.darkBgColor || seed.darkBgColor,
       darkCardColor: remoteSettings.darkCardColor || seed.darkCardColor,
       darkFontColor: remoteSettings.darkFontColor || seed.darkFontColor,
+      confirmationMode: normalizeConfirmationMode(remoteSettings.confirmationMode),
+      micronutrientTargets: normalizeMicronutrientTargets(remoteSettings.micronutrientTargets),
+      micronutrientPinned: remoteSettings.micronutrientPinned === undefined
+        ? [...DEFAULT_PINNED_MICRONUTRIENTS]
+        : normalizeMicronutrientKeyList(remoteSettings.micronutrientPinned),
+      micronutrientDisabled: normalizeMicronutrientKeyList(remoteSettings.micronutrientDisabled),
       ...normalizeAiSettings(remoteSettings),
     };
   } catch (e) {
@@ -863,5 +890,51 @@ export async function putCachedProduct(p: BarcodeProduct): Promise<void> {
       [p.barcode, p.name, p.brand ?? null, p.imageUrl ?? null, p.servingSize ?? null,
        JSON.stringify(p), p.ingredients ?? null, p.source, null, Date.now()]
     );
+  });
+}
+
+export interface LocalCacheStats {
+  barcodeCount: number;
+  resolutionCount: number;
+  expiredResolutionCount: number;
+}
+
+export async function getLocalCacheStats(): Promise<LocalCacheStats> {
+  return withDbLock(async () => {
+    const db = await getDb();
+    const now = Date.now();
+    const barcodeRows = await db.select<{ count: number }[]>(
+      `SELECT COUNT(*) AS count FROM cached_products`
+    );
+    const resolutionRows = await db.select<{ total: number; expired: number | null }[]>(
+      `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN expires_at <= $1 THEN 1 ELSE 0 END) AS expired
+       FROM nutrition_cache`,
+      [now]
+    );
+    return {
+      barcodeCount: Number(barcodeRows[0]?.count ?? 0),
+      resolutionCount: Number(resolutionRows[0]?.total ?? 0),
+      expiredResolutionCount: Number(resolutionRows[0]?.expired ?? 0),
+    };
+  });
+}
+
+export async function clearExpiredNutritionCache(): Promise<number> {
+  return withDbLock(async () => {
+    const db = await getDb();
+    const res = await db.execute(
+      `DELETE FROM nutrition_cache WHERE expires_at <= $1`,
+      [Date.now()]
+    );
+    return res.rowsAffected ?? 0;
+  });
+}
+
+export async function clearAllLocalCache(): Promise<void> {
+  await withDbLock(async () => {
+    const db = await getDb();
+    await db.execute(`DELETE FROM cached_products`);
+    await db.execute(`DELETE FROM nutrition_cache`);
   });
 }

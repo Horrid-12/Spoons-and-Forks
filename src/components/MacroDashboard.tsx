@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Settings, FoodEntry } from '../types';
+import { round1 } from '../lib/nutritionCalc';
 import { CitrusIcon, Ornament, CornerTicks } from './decor';
 
 interface MacroDashboardProps { entries: FoodEntry[]; targets: Settings['targets']; }
@@ -18,8 +19,8 @@ const MacroBar = ({ label, current, target, unit, color, textColor }: {
     <div>
       <div className="flex items-baseline justify-between gap-2 mb-1">
         <span className="text-[10px] uppercase tracking-[.14em] font-bold" style={{ color: 'var(--onSurfaceVariant)' }}>{label}</span>
-        <span className="text-xs tabular-nums">
-          <span className="font-bold" style={{ color: textColor ?? color }}>{current.toLocaleString()}</span>
+        <span className="text-xs tabular-nums shrink-0">
+          <span className="font-bold" style={{ color: textColor ?? color }}>{round1(current).toLocaleString()}</span>
           <span style={{ color: 'var(--onSurfaceVariant)' }}> / {target.toLocaleString()}{unit}</span>
         </span>
       </div>
@@ -42,6 +43,12 @@ const CalorieRing = ({ current, target }: { current: number; target: number }) =
   const R = 46;
   const CIRC = 2 * Math.PI * R;
   const over = target > 0 && current > target;
+  const displayCalories = Math.round(current).toLocaleString();
+  const valueSizeClass = displayCalories.length >= 6
+    ? 'text-[17px]'
+    : displayCalories.length >= 5
+      ? 'text-[19px]'
+      : 'text-[22px]';
 
   return (
     <div className="relative w-[104px] h-[104px] shrink-0" role="img" aria-label={`${Math.round(percentage)}% of calorie target`}>
@@ -55,11 +62,11 @@ const CalorieRing = ({ current, target }: { current: number; target: number }) =
           style={{ transition: 'stroke-dashoffset .6s cubic-bezier(.16,1,.3,1)' }}
         />
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="display-font text-[22px] font-bold leading-none tabular-nums" style={{ color: 'var(--onBackground)' }}>
-          {current.toLocaleString()}
+      <div className="absolute inset-0 flex flex-col items-center justify-center px-3 text-center">
+        <span className={`display-font ${valueSizeClass} font-bold leading-none tabular-nums max-w-full truncate`} style={{ color: 'var(--onBackground)' }}>
+          {displayCalories}
         </span>
-        <span className="text-[9px] uppercase tracking-[.12em] font-bold mt-0.5" style={{ color: 'var(--onSurfaceVariant)' }}>
+        <span className="text-[9px] uppercase tracking-[.12em] font-bold mt-0.5 max-w-full truncate" style={{ color: 'var(--onSurfaceVariant)' }}>
           of {target.toLocaleString()}
         </span>
         <span className="text-[9px] font-bold tabular-nums mt-0.5 px-1.5 rounded" style={{ color: over ? 'var(--error)' : OLIVE, background: over ? 'color-mix(in srgb, var(--error) 12%, var(--card))' : 'var(--secondaryContainer)' }}>

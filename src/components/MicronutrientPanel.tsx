@@ -1,6 +1,8 @@
 import type { FoodEntry } from '../types';
 import {
   dailyValuePercent,
+  DEFAULT_PINNED_MICRONUTRIENTS,
+  effectiveDailyValue,
   formatMicronutrientAmount,
   MICRONUTRIENT_BY_KEY,
   MICRONUTRIENT_DEFINITIONS,
@@ -12,6 +14,9 @@ import { CitrusIcon, CornerTicks, Ornament } from './decor';
 
 interface MicronutrientPanelProps {
   entries: FoodEntry[];
+  targets?: Partial<Record<MicronutrientKey, number>>;
+  pinned?: MicronutrientKey[];
+  disabled?: MicronutrientKey[];
 }
 
 const GROUP_LABEL: Record<MicronutrientGroup, string> = {
@@ -24,13 +29,28 @@ const GROUP_COLOR: Record<MicronutrientGroup, string> = {
   mineral: 'var(--primary)',
 };
 
-const MicroRow = ({ nutrientKey, amount, color }: { nutrientKey: MicronutrientKey; amount: number | undefined; color: string }) => {
+const MicroRow = ({
+  nutrientKey,
+  amount,
+  color,
+  customTargets,
+}: {
+  nutrientKey: MicronutrientKey;
+  amount: number | undefined;
+  color: string;
+  customTargets?: Partial<Record<MicronutrientKey, number>>;
+}) => {
   const def = MICRONUTRIENT_BY_KEY[nutrientKey];
+  const target = effectiveDailyValue(nutrientKey, customTargets);
   const known = amount !== undefined;
-  const percent = known ? dailyValuePercent(nutrientKey, amount) : 0;
+  const percent = known ? dailyValuePercent(nutrientKey, amount, customTargets) : 0;
   return (
     <div
-      title={known ? `${def.label}: ${formatMicronutrientAmount(amount)} ${def.unit} (${percent}% of ${def.dailyValue} ${def.unit} DV)` : `${def.label}: no data in logged foods`}
+      title={
+        known
+          ? `${def.label}: ${formatMicronutrientAmount(amount)} ${def.unit} (${percent}% of ${target} ${def.unit} target)`
+          : `${def.label}: no data in logged foods`
+      }
     >
       <div className="flex items-baseline justify-between gap-1">
         <span className="text-[10px] font-semibold truncate" style={{ color: known ? 'var(--onSurface)' : 'var(--onSurfaceVariant)' }}>
@@ -49,9 +69,20 @@ const MicroRow = ({ nutrientKey, amount, color }: { nutrientKey: MicronutrientKe
   );
 };
 
-export const MicronutrientPanel = ({ entries }: MicronutrientPanelProps) => {
+export const MicronutrientPanel = ({
+  entries,
+  targets,
+  pinned = DEFAULT_PINNED_MICRONUTRIENTS,
+  disabled = [],
+}: MicronutrientPanelProps) => {
   const { totals } = sumMicronutrients(entries);
   const withData = entries.filter(e => e.micronutrients && Object.keys(e.micronutrients).length > 0).length;
+  const disabledSet = new Set<MicronutrientKey>(disabled);
+  const pinnedItems = pinned
+    .filter(k => !disabledSet.has(k) && MICRONUTRIENT_BY_KEY[k])
+    .map(k => MICRONUTRIENT_BY_KEY[k]);
+  const pinnedSet = new Set<MicronutrientKey>(pinnedItems.map(d => d.key));
+  const hasCustomTargets = targets && Object.keys(targets).length > 0;
 
   const subtitle = entries.length === 0
     ? 'Log a food with published label data to see vitamins and minerals.'
@@ -76,24 +107,64 @@ export const MicronutrientPanel = ({ entries }: MicronutrientPanelProps) => {
         </div>
       </div>
 
-      {(['vitamin', 'mineral'] as const).map(group => {
-        const items = MICRONUTRIENT_DEFINITIONS.filter(d => d.group === group);
+      {pinnedItems.length > 0 && (
+        <div className="mb-3 pb-3 border-b" style={{ borderColor: 'var(--outlineVariant)' }}>
+          <p className="text-xs font-semibold mb-2" style={{ color: 'var(--primary)' }}>
+            Pinned
+          </p>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+            {pinnedItems.map(def => (
+              <MicroRow
+                key={def.key}
+                nutrientKey={def.key}
+                amount={totals[def.key]}
+                color={GROUP_COLOR[def.group]}
+                customTargets={targets}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {(['vitamin', 'mineral'] as const).map((group, idx) => {
+        const items = MICRONUTRIENT_DEFINITIONS.filter(
+          d => d.group === group && !disabledSet.has(d.key) && !pinnedSet.has(d.key),
+        );
+        if (items.length === 0) return null;
         return (
-          <div key={group} className={group === 'vitamin' ? '' : 'mt-3 pt-3 border-t'} style={group === 'vitamin' ? undefined : { borderColor: 'var(--outlineVariant)' }}>
+          <div
+            key={group}
+            className={idx === 0 && pinnedItems.length === 0 ? '' : 'mt-3 pt-3 border-t'}
+            style={idx === 0 && pinnedItems.length === 0 ? undefined : { borderColor: 'var(--outlineVariant)' }}
+          >
             <p className="text-[10px] uppercase tracking-[.14em] font-bold mb-2" style={{ color: 'var(--onSurfaceVariant)' }}>
               {GROUP_LABEL[group]}
             </p>
             <div className="grid grid-cols-2 gap-x-4 gap-y-2">
               {items.map(def => (
-                <MicroRow key={def.key} nutrientKey={def.key} amount={totals[def.key]} color={GROUP_COLOR[group]} />
+                <MicroRow
+                  key={def.key}
+                  nutrientKey={def.key}
+                  amount={totals[def.key]}
+                  color={GROUP_COLOR[group]}
+                  customTargets={targets}
+                />
               ))}
             </div>
           </div>
         );
       })}
 
+      {pinnedItems.length === 0 && MICRONUTRIENT_DEFINITIONS.every(d => disabledSet.has(d.key)) && (
+        <p className="text-xs py-2" style={{ color: 'var(--onSurfaceVariant)' }}>
+          All micronutrients are hidden in Settings.
+        </p>
+      )}
+
       <p className="text-[9px] mt-3 leading-snug" style={{ color: 'var(--onSurfaceVariant)' }}>
-        Percent of FDA Daily Value (adults &amp; children 4+). Missing data is never counted as zero.
+        {hasCustomTargets
+          ? 'Percent of your configured daily targets (defaults from FDA DV). Missing data is never counted as zero.'
+          : 'Percent of FDA Daily Value (adults & children 4+). Missing data is never counted as zero.'}
       </p>
     </div>
   );

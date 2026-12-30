@@ -47,6 +47,56 @@ export const MICRONUTRIENT_DEFINITIONS: readonly MicronutrientDefinition[] = [
 export const MICRONUTRIENT_BY_KEY: Record<MicronutrientKey, MicronutrientDefinition> =
   Object.fromEntries(MICRONUTRIENT_DEFINITIONS.map(d => [d.key, d])) as Record<MicronutrientKey, MicronutrientDefinition>;
 
+export const DEFAULT_PINNED_MICRONUTRIENTS: MicronutrientKey[] = [
+  'vitaminD',
+  'vitaminB12',
+  'iron',
+  'sodium',
+];
+
+const VALID_MICRO_SET = new Set<string>(MICRONUTRIENT_KEYS);
+
+export function normalizeMicronutrientTargets(raw: unknown): Partial<Record<MicronutrientKey, number>> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const record = raw as Record<string, unknown>;
+  const out: Partial<Record<MicronutrientKey, number>> = {};
+  for (const key of MICRONUTRIENT_KEYS) {
+    const val = record[key];
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0 && val < 1_000_000) {
+      out[key] = Math.round(val * 1000) / 1000;
+    }
+  }
+  return out;
+}
+
+export function normalizeMicronutrientKeyList(
+  raw: unknown,
+  fallback: readonly MicronutrientKey[] = [],
+): MicronutrientKey[] {
+  if (!Array.isArray(raw)) return [...fallback];
+  const seen = new Set<MicronutrientKey>();
+  const out: MicronutrientKey[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string' && VALID_MICRO_SET.has(item)) {
+      const key = item as MicronutrientKey;
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(key);
+      }
+    }
+  }
+  return out;
+}
+
+export function effectiveDailyValue(
+  key: MicronutrientKey,
+  customTargets?: Partial<Record<MicronutrientKey, number>>,
+): number {
+  const custom = customTargets?.[key];
+  if (typeof custom === 'number' && Number.isFinite(custom) && custom > 0) return custom;
+  return MICRONUTRIENT_BY_KEY[key].dailyValue;
+}
+
 /** Missing values stay absent; they are never turned into zero. */
 export function extractMicronutrients(values: NutritionValues): Micronutrients {
   const out: Micronutrients = {};
@@ -95,8 +145,12 @@ export function sumMicronutrients(entries: Array<{ micronutrients?: Micronutrien
   return { totals, coverage };
 }
 
-export function dailyValuePercent(key: MicronutrientKey, amount: number): number {
-  const dv = MICRONUTRIENT_BY_KEY[key].dailyValue;
+export function dailyValuePercent(
+  key: MicronutrientKey,
+  amount: number,
+  customTargets?: Partial<Record<MicronutrientKey, number>>,
+): number {
+  const dv = effectiveDailyValue(key, customTargets);
   return dv > 0 ? Math.round((amount / dv) * 100) : 0;
 }
 

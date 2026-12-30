@@ -1,5 +1,5 @@
 import type { PersonalFoodProfile } from './lib/preferences';
-import type { Micronutrients } from './lib/micronutrients';
+import type { MicronutrientKey, Micronutrients } from './lib/micronutrients';
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 
@@ -38,6 +38,8 @@ export type AiProvider = 'groq' | 'gemini';
 
 export type ThemePresetId = 'coastal' | 'coffee' | 'cheese';
 
+export type ConfirmationMode = 'smart' | 'always' | 'auto_estimates';
+
 export interface Settings {
   foodProfile: PersonalFoodProfile;
   /** Local-only marker for the account that owns the local profile copy. */
@@ -54,6 +56,10 @@ export interface Settings {
   geminiApiKey: string;
   geminiModel: string;
   targets: MacroTargets;
+  confirmationMode?: ConfirmationMode;
+  micronutrientTargets?: Partial<Record<MicronutrientKey, number>>;
+  micronutrientPinned?: MicronutrientKey[];
+  micronutrientDisabled?: MicronutrientKey[];
   useSystemTheme: boolean;
   themeMode: 'system' | 'light' | 'dark';
   darkAccentColor: string;

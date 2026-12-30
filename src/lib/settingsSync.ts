@@ -1,7 +1,12 @@
 import { normalizeAiSettings } from './ai';
 import { DEFAULT_SETTINGS } from './defaults';
+import {
+  DEFAULT_PINNED_MICRONUTRIENTS,
+  normalizeMicronutrientKeyList,
+  normalizeMicronutrientTargets,
+} from './micronutrients';
 import { DEFAULT_FOOD_PROFILE, normalizeFoodProfile } from './preferences';
-import type { Settings } from '../types';
+import type { ConfirmationMode, Settings } from '../types';
 
 /** Strip the legacy personal USDA key from any object bound for Supabase. */
 export function stripUsdaKey<T extends Record<string, unknown>>(value: T): Omit<T, 'usdaApiKey'> {
@@ -48,6 +53,29 @@ export function mergeRemoteSettings(remote: Partial<Settings> | null | undefined
   }));
   if (cur.dayStartHour !== DEFAULT_SETTINGS.dayStartHour) merged.dayStartHour = cur.dayStartHour;
   if (JSON.stringify(cur.targets) !== JSON.stringify(DEFAULT_SETTINGS.targets)) merged.targets = cur.targets;
+
+  const normConfirm = (v: unknown): ConfirmationMode =>
+    v === 'always' || v === 'auto_estimates' ? v : 'smart';
+  const curConfirm = normConfirm(cur.confirmationMode);
+  const remConfirm = normConfirm(cleanRemote.confirmationMode);
+  merged.confirmationMode = curConfirm !== 'smart' ? curConfirm : remConfirm;
+
+  const curMicroTargets = normalizeMicronutrientTargets(cur.micronutrientTargets);
+  const remMicroTargets = normalizeMicronutrientTargets(cleanRemote.micronutrientTargets);
+  merged.micronutrientTargets = Object.keys(curMicroTargets).length > 0 ? curMicroTargets : remMicroTargets;
+
+  const curPinned = cur.micronutrientPinned === undefined
+    ? [...DEFAULT_PINNED_MICRONUTRIENTS]
+    : normalizeMicronutrientKeyList(cur.micronutrientPinned);
+  const remPinned = cleanRemote.micronutrientPinned === undefined
+    ? [...DEFAULT_PINNED_MICRONUTRIENTS]
+    : normalizeMicronutrientKeyList(cleanRemote.micronutrientPinned);
+  const pinnedCustomized = JSON.stringify(curPinned) !== JSON.stringify(DEFAULT_PINNED_MICRONUTRIENTS);
+  merged.micronutrientPinned = pinnedCustomized ? curPinned : remPinned;
+
+  const curDisabled = normalizeMicronutrientKeyList(cur.micronutrientDisabled);
+  const remDisabled = normalizeMicronutrientKeyList(cleanRemote.micronutrientDisabled);
+  merged.micronutrientDisabled = curDisabled.length > 0 ? curDisabled : remDisabled;
 
   // Dietary profiles are account-scoped. On an account switch, never carry the
   // previous account's profile over; for the same account keep the newer edit.

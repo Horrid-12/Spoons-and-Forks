@@ -12,7 +12,7 @@ interface HeaderProps {
   updateVersion: string;
   user: UserType | null;
   dayStartHour: number;
-  view: 'dashboard' | 'statistics';
+  view: 'dashboard' | 'statistics' | 'settings';
   onOpenStatistics: () => void;
   onGoDashboard: () => void;
 }
@@ -24,7 +24,7 @@ export const Header = ({ onOpenSettings, onOpenHistory, onOpenAuth, onUpdate, up
     { label: 'Journal', onClick: onGoDashboard, Icon: NotebookPen, active: view === 'dashboard' },
     { label: 'Statistics', onClick: onOpenStatistics, Icon: BarChart3, active: view === 'statistics' },
     { label: 'History', onClick: onOpenHistory, Icon: History, active: false },
-    { label: 'Settings', onClick: onOpenSettings, Icon: SettingsIcon, active: false },
+    { label: 'Settings', onClick: onOpenSettings, Icon: SettingsIcon, active: view === 'settings' },
   ];
 
   const pageStyle = (active: boolean) => ({
