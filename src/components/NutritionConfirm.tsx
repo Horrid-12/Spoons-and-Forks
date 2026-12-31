@@ -4,11 +4,11 @@ import type { FoodEntry, MealType } from '../types';
 import { resolutionChoices, rescaleResolved } from '../lib/nutrition/resolve';
 import { createResolvedEntry } from '../lib/nutrition/entry';
 import type { Confidence, NutritionResolution } from '../lib/nutrition/types';
-import { formatNutrient } from '../lib/nutritionCalc';
 import { formatMicronutrientAmount, MICRONUTRIENT_DEFINITIONS } from '../lib/micronutrients';
 import { MEAL_TYPES } from '../lib/mealType';
 import { normalizeFoodKey, recordCorrection, saveUsualPreparation, shouldOfferUsualSuggestion, type PersonalFoodProfile } from '../lib/preferences';
 import { AnimatedModal } from './AnimatedModal';
+import { EditableMacroCards, type EditableMacroKey } from './EditableMacroCards';
 
 interface NutritionConfirmProps {
   resolution: NutritionResolution;
@@ -49,11 +49,26 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
   const [manual, setManual] = useState({ calories: '', protein: '', carbs: '', fat: '' });
   const [meal, setMeal] = useState<MealType>(mealType);
   const [suggestion, setSuggestion] = useState<'usual' | null>(null);
+  const [macroOverrides, setMacroOverrides] = useState<Partial<Record<EditableMacroKey, number>>>({});
 
   const choices = useMemo(() => resolutionChoices(current), [current]);
   const chosen = choices.find(c => c.candidateId === chosenId) ?? choices[0];
   const numericQuantity = Math.max(0, Number(quantity) || 0);
   const scaled = chosen && numericQuantity > 0 ? rescaleResolved(chosen, numericQuantity) : null;
+  const finalScaled = scaled ? {
+    ...scaled,
+    calories: macroOverrides.calories ?? scaled.calories,
+    protein: macroOverrides.protein ?? scaled.protein,
+    carbs: macroOverrides.carbs ?? scaled.carbs,
+    fat: macroOverrides.fat ?? scaled.fat,
+    values: {
+      ...scaled.values,
+      calories: macroOverrides.calories ?? scaled.values.calories,
+      protein: macroOverrides.protein ?? scaled.values.protein,
+      carbohydrates: macroOverrides.carbs ?? scaled.values.carbohydrates,
+      fat: macroOverrides.fat ?? scaled.values.fat,
+    },
+  } : null;
   const id = current.identification;
 
   const applyResolution = (next: NutritionResolution) => {
@@ -61,6 +76,7 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
     const nextChoices = resolutionChoices(next);
     setChosenId(next.selected?.candidateId ?? nextChoices[0]?.candidateId ?? '');
     setQuantity(String(next.selected?.quantity ?? next.identification.quantity ?? 1));
+    setMacroOverrides({});
     setSuggestion(null);
     setError('');
   };
@@ -85,8 +101,8 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
 
   const confirmNow = () => {
     if (chosen) {
-      if (!scaled) { setError('Enter a quantity greater than zero.'); return; }
-      onConfirm(createResolvedEntry(current, scaled, description.trim() || scaled.foodName, meal));
+      if (!finalScaled) { setError('Enter a quantity greater than zero.'); return; }
+      onConfirm(createResolvedEntry(current, finalScaled, description.trim() || finalScaled.foodName, meal));
       return;
     }
     const calories = Math.max(0, Number(manual.calories) || 0);
@@ -129,10 +145,10 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
     confirmNow();
   };
 
-  const microRows = scaled
-    ? MICRONUTRIENT_DEFINITIONS.filter(d => scaled.values[d.key] !== undefined)
+  const microRows = finalScaled
+    ? MICRONUTRIENT_DEFINITIONS.filter(d => finalScaled.values[d.key] !== undefined)
     : [];
-  const e = scaled?.evidence ?? chosen?.evidence;
+  const e = finalScaled?.evidence ?? chosen?.evidence;
   const confidence = e?.confidence ?? 'ambiguous';
   const isEstimate = e
     ? (e.inferred || e.sourceType === 'ai-estimate' || e.sourceType === 'recipe-estimate' || confidence === 'estimated')
@@ -184,7 +200,7 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
               <p className="text-[10px] uppercase tracking-[.14em] font-bold mb-1" style={{ color: 'var(--onSurfaceVariant)' }}>Other matches</p>
               <div className="space-y-1">
                 {choices.map(c => (
-                  <button key={c.candidateId} type="button" onClick={() => { setChosenId(c.candidateId); setQuantity(String(c.quantity)); }}
+                  <button key={c.candidateId} type="button" onClick={() => { setChosenId(c.candidateId); setQuantity(String(c.quantity)); setMacroOverrides({}); }}
                     className="w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2"
                     style={{ border: `1px solid ${chosen?.candidateId === c.candidateId ? 'var(--primary)' : 'var(--outlineVariant)'}`, background: chosen?.candidateId === c.candidateId ? 'color-mix(in srgb, var(--primary), transparent 90%)' : 'transparent' }}>
                     <span className="min-w-0">
@@ -206,24 +222,17 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
                     Quantity ({id.unit === 'unknown' ? 'servings' : id.unit})
                   </label>
                   <input id="confirm-qty" type="number" inputMode="decimal" min="0" step="any" value={quantity}
-                    onChange={ev => setQuantity(ev.target.value)} className="w-28 px-2.5 py-2 rounded-lg text-sm tabular-nums outline-none mt-1" style={inputStyle} />
+                    onChange={ev => { setQuantity(ev.target.value); setMacroOverrides({}); }} className="w-28 px-2.5 py-2 rounded-lg text-sm tabular-nums outline-none mt-1" style={inputStyle} />
                 </div>
                 <p className="text-[11px] flex-1 leading-snug" style={{ color: scaled ? 'var(--onSurfaceVariant)' : 'var(--error)' }}>
                   {scaled ? scaled.servingDescription : 'Enter a quantity greater than 0.'}
                 </p>
               </div>
-              {scaled && (<>
-              <div className="grid grid-cols-4 gap-2 text-center">
-                {([
-                  [`${scaled.calories} kcal`, 'Calories'], [`${formatNutrient(scaled.protein)} g`, 'Protein'],
-                  [`${formatNutrient(scaled.carbs)} g`, 'Carbs'], [`${formatNutrient(scaled.fat)} g`, 'Fat'],
-                ] as [string, string][]).map(([v, l]) => (
-                  <div key={l} className="rounded-lg py-1.5" style={{ background: 'color-mix(in srgb, var(--card), black 4%)', border: '1px solid var(--outlineVariant)' }}>
-                    <div className="text-sm font-bold tabular-nums">{v}</div>
-                    <div className="text-[9px] uppercase tracking-wider" style={{ color: 'var(--onSurfaceVariant)' }}>{l}</div>
-                  </div>
-                ))}
-              </div>
+              {finalScaled && (<>
+              <EditableMacroCards
+                values={{ calories: finalScaled.calories, protein: finalScaled.protein, carbs: finalScaled.carbs, fat: finalScaled.fat }}
+                onChange={(key, value) => setMacroOverrides(prev => ({ ...prev, [key]: value }))}
+              />
               {microRows.length > 0 && (
                 <details>
                   <summary className="text-[11px] font-bold cursor-pointer" style={{ color: 'var(--accent)' }}>
@@ -233,7 +242,7 @@ export const NutritionConfirm = ({ resolution, mealType, hasAi, onConfirm, onCan
                     {microRows.map(d => (
                       <div key={d.key} className="flex justify-between tabular-nums">
                         <span style={{ color: 'var(--onSurfaceVariant)' }}>{d.label}</span>
-                        <span className="font-semibold">{formatMicronutrientAmount(scaled.values[d.key] ?? 0)} {d.unit}</span>
+                        <span className="font-semibold">{formatMicronutrientAmount(finalScaled.values[d.key] ?? 0)} {d.unit}</span>
                       </div>
                     ))}
                   </div>

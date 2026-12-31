@@ -5,6 +5,7 @@ import type { BarcodeProduct, NutritionBasis } from '../lib/barcode';
 import { scaleNutrition, servingsForGrams, formatNutrient } from '../lib/nutritionCalc';
 import { extractMicronutrients, formatMicronutrientAmount, MICRONUTRIENT_DEFINITIONS } from '../lib/micronutrients';
 import { MEAL_TYPES } from '../lib/mealType';
+import { EditableMacroCards, type EditableMacroKey } from './EditableMacroCards';
 
 interface ProductConfirmProps {
   product: BarcodeProduct;
@@ -25,13 +26,21 @@ export const ProductConfirm = ({ product, mealType, onConfirm, onScanAnother }: 
     product.nutritionBasis === 'serving' ? '1' : String(product.servingSizeGrams ?? 100),
   );
   const [saving, setSaving] = useState(false);
+  const [macroOverrides, setMacroOverrides] = useState<Partial<Record<EditableMacroKey, number>>>({});
 
   const sourceValues = basis === 'serving' && product.servingNutrition ? product.servingNutrition : product.nutrition;
   const numericAmount = Math.max(0, Number(amount) || 0);
-  const values = useMemo(
+  const scaledValues = useMemo(
     () => scaleNutrition(sourceValues, basis, numericAmount),
     [sourceValues, basis, numericAmount],
   );
+  const values = useMemo(() => ({
+    ...scaledValues,
+    calories: macroOverrides.calories ?? scaledValues.calories,
+    protein: macroOverrides.protein ?? scaledValues.protein,
+    carbohydrates: macroOverrides.carbs ?? scaledValues.carbohydrates,
+    fat: macroOverrides.fat ?? scaledValues.fat,
+  }), [scaledValues, macroOverrides]);
 
   const switchBasis = (next: NutritionBasis) => {
     if (next === basis) return;
@@ -43,6 +52,7 @@ export const ProductConfirm = ({ product, mealType, onConfirm, onScanAnother }: 
       setAmount(String(Math.round(numericAmount * product.servingSizeGrams * 10) / 10));
     }
     setBasis(next);
+    setMacroOverrides({});
   };
 
   const canServing = basis === 'serving' || !!product.servingNutrition || product.nutritionBasis === 'serving';
@@ -151,7 +161,7 @@ export const ProductConfirm = ({ product, mealType, onConfirm, onScanAnother }: 
         </label>
         <div className="flex items-center gap-2 mt-1">
           <input id="consumed-amount" type="number" inputMode="decimal" min="0" step="any" value={amount}
-            onChange={e => setAmount(e.target.value)}
+            onChange={e => { setAmount(e.target.value); setMacroOverrides({}); }}
             className="w-28 px-2.5 py-2 rounded-lg text-sm tabular-nums outline-none"
             style={{ background: 'var(--card)', border: '1px solid var(--outlineVariant)', color: 'var(--onSurface)' }} />
           {product.servingSizeGrams && basis !== 'serving' && (
@@ -163,18 +173,11 @@ export const ProductConfirm = ({ product, mealType, onConfirm, onScanAnother }: 
           )}
           <span className="text-[11px]" style={{ color: 'var(--onSurfaceVariant)' }}>{MEAL_TYPES.find(m => m.value === mealType)?.label}</span>
         </div>
-        <div className="grid grid-cols-4 gap-2 mt-2 text-center">
-          {([
-            [`${formatNutrient(values.calories)} kcal`, 'Calories'],
-            [`${formatNutrient(values.protein)} g`, 'Protein'],
-            [`${formatNutrient(values.carbohydrates)} g`, 'Carbs'],
-            [`${formatNutrient(values.fat)} g`, 'Fat'],
-          ] as [string, string][]).map(([v, l]) => (
-            <div key={l} className="rounded-lg py-1.5" style={{ background: 'color-mix(in srgb, var(--card), black 4%)', border: '1px solid var(--outlineVariant)' }}>
-              <div className="text-sm font-bold tabular-nums">{v}</div>
-              <div className="text-[9px] uppercase tracking-wider" style={{ color: 'var(--onSurfaceVariant)' }}>{l}</div>
-            </div>
-          ))}
+        <div className="mt-2">
+          <EditableMacroCards
+            values={{ calories: values.calories ?? 0, protein: values.protein ?? 0, carbs: values.carbohydrates ?? 0, fat: values.fat ?? 0 }}
+            onChange={(key, value) => setMacroOverrides(prev => ({ ...prev, [key]: value }))}
+          />
         </div>
       </div>
 
